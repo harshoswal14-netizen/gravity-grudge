@@ -1,8 +1,9 @@
+// Usage: test_app.js [screenshot.jpg | update | https://live-address/]
 // Installs the offline worker in a throwaway browser, stops the server, and checks the game still runs.
-const UPDATE = process.argv[2] === 'update', PORT = UPDATE ? '8126' : '8125', DBG = UPDATE ? '9334' : '9333';
+const UPDATE = process.argv[2] === 'update', LIVE = /^https:/.test(process.argv[2] || '') ? process.argv[2] : '', PORT = UPDATE ? '8126' : '8125', DBG = UPDATE ? '9334' : '9333';
 const { spawn } = require('child_process'), fs = require('fs'), os = require('os'), p = require('path');
 const exe = ['C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe'].find(f => fs.existsSync(f));
-const dir = fs.mkdtempSync(p.join(os.tmpdir(), 'gg-app-')), wait = ms => new Promise(r => setTimeout(r, ms)), URL_ = 'http://localhost:'+PORT+'/?app';
+const dir = fs.mkdtempSync(p.join(os.tmpdir(), 'gg-app-')), wait = ms => new Promise(r => setTimeout(r, ms)), URL_ = LIVE || 'http://localhost:' + PORT + '/?app';
 const srv = spawn(process.execPath, [p.join(__dirname, 'serve.js'), PORT]), br = spawn(exe, ['--headless=new', '--remote-debugging-port=' + DBG + '', '--user-data-dir=' + dir, '--no-first-run', '--window-size=844,390', 'about:blank']);
 const end = c => { srv.kill(); br.kill(); setTimeout(() => { try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) {} process.exit(c); }, 800); };
 setTimeout(() => { console.log('TIMEOUT'); end(1); }, 55000);
@@ -28,8 +29,8 @@ setTimeout(() => { console.log('TIMEOUT'); end(1); }, 55000);
   }
   srv.kill(); await wait(500); let dead = false; try { await fetch('http://localhost:'+PORT+'/'); } catch (e) { dead = true; } console.log('server stopped', dead);
   await send('Network.enable'); await send('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0 });
-  await send('Page.navigate', { url: 'http://localhost:'+PORT+'/' }); await wait(500); console.log('offline menu', await ready());
+  await send('Page.navigate', { url: LIVE || 'http://localhost:' + PORT + '/' }); await wait(500); console.log('offline menu', await ready());
   console.log('offline race', await ev(`bGo.click();bRide.click();GG.auto(true);for(let i=0;i<12;i++)GG.sim(1);await document.fonts.load('900 30px "Barlow Condensed"');return GG.s.mode+' at '+Math.round(GG.s.me.d)+' m, font '+document.fonts.check('900 30px "Barlow Condensed"')+', '+innerWidth+'x'+innerHeight`));
-  const s = await ev("GG.render();return document.getElementById('c').toDataURL('image/jpeg',.8)"); if (process.argv[2]) fs.writeFileSync(process.argv[2], Buffer.from(s.split(',')[1], 'base64'));
+  const s = await ev("GG.render();return document.getElementById('c').toDataURL('image/jpeg',.8)"); if (process.argv[2] && !LIVE) fs.writeFileSync(process.argv[2], Buffer.from(s.split(',')[1], 'base64'));
   console.log('page errors', JSON.stringify(log)); end(0);
 })();
