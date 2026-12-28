@@ -6,9 +6,11 @@ const GRAV = 15, DT = 1 / 60;
 
 // ---- saved progress -----------------------------------------------------
 const UPS = [['speed', 'Drivetrain', 'Higher top speed'], ['accel', 'Legs', 'Faster out of crashes'], ['grip', 'Tyres', 'Sharper steering, less drag off trail'], ['power', 'Fists', 'Hits do more damage']];
-const save = { cash: 0, open: 1, up: { speed: 0, accel: 0, grip: 0, power: 0 }, best: {}, sound: true, course: 0, races: 0, bike: 0, weather: 0, time: 0, gfx: 0, tour: {}, hints: true };
+const save = { cash: 0, open: 1, up: { speed: 0, accel: 0, grip: 0, power: 0 }, best: {}, sound: true, course: 0, races: 0, bike: 0, weather: 0, time: 0, gfx: 0, tour: {}, hints: true, name: '' };
 try { const s = JSON.parse(localStorage.getItem('gravity-grudge-v1')); if (s) Object.assign(save, s, { up: { ...save.up, ...s.up } }); } catch (e) {}
-const store = () => { try { localStorage.setItem('gravity-grudge-v1', JSON.stringify(save)); } catch (e) {} };
+let own = null;               // your own map, weather and time, kept aside while a friend's room decides them
+const store = () => { try { localStorage.setItem('gravity-grudge-v1', JSON.stringify({ ...save, ...own })); } catch (e) {} };
+const boosts = () => Net.racing ? { speed: 2, accel: 2, grip: 2, power: 2 } : save.up;       // friends race on equal terms
 const price = l => 250 + l * 250;
 
 // ---- renderer -----------------------------------------------------------
@@ -54,19 +56,23 @@ function stream(d, all) {
   for (const k in chunks) detail(+k, chunks[k], d);
 }
 function lineUp() {
-  riders.forEach(r => scene.remove(r.M.root)); riders = CAST.map((c, i) => {
-    const B = i ? BIKES[i - 1] : BIKES[save.bike], M = makeRider(c[1], B, c[3], i ? c[2] : null); scene.add(M.root); const slot = i ? i - 1 + (i > 2 ? 1 : 0) : 2, d = 4 - (slot % 2) * 1.8, x = cx(d) + (slot - 2.5) * 2.5;
-    return { id: i, B, name: c[0], ai: i > 0, M, x, d, y: surface(x, d), v: 0, vy: 0, yaw: 0, steer: 0, pitch: 0, ground: true, airT: 0, hp: 100, en: 45, crash: 0, crashDur: 1.8, safe: 0, punchT: 0, cool: 0, ammo: 0, trick: null, pts: 0, combo: 0, lane: (Math.random() - .5) * 1.2, laneT: 0, useAlt: false, skill: C.skill * (1.035 - .018 * i), done: 0, stagger: 0 };
+  const N = Net.racing, mine = N ? Net.slot : 0; riders.forEach(r => scene.remove(r.M.root)); riders = CAST.map((c, i) => {
+    const q = N && Net.roster[i], B = q ? BIKES[q.bike] : i ? BIKES[i - 1] : BIKES[save.bike], M = makeRider(c[1], B, c[3], i ? c[2] : null); scene.add(M.root); const slot = i ? i - 1 + (i > 2 ? 1 : 0) : 2, d = 4 - (slot % 2) * 1.8, x = cx(d) + (slot - 2.5) * 2.5;
+    return { id: i, B, name: i === mine ? 'You' : q ? q.name : c[0], human: q ? q.human : !i, ai: q ? !q.human && Net.host : i > 0, net: N && i !== mine && (q.human || !Net.host), tx: x, td: d, ty: y0(x, d), age: 0, sn: 0, M, x, d, y: surface(x, d), v: 0, vy: 0, yaw: 0, steer: 0, pitch: 0, ground: true, airT: 0, hp: 100, en: 45, crash: 0, crashDur: 1.8, safe: 0, punchT: 0, cool: 0, ammo: 0, trick: null, pts: 0, combo: 0, lane: (Math.random() - .5) * 1.2, laneT: 0, useAlt: false, skill: C.skill * (1.035 - .018 * i), done: 0, stagger: 0 };
   });
-  me = riders[0];
+  me = riders[mine]; drawLine(); drawTags();
 }
+const y0 = (x, d) => surface(x, d);
 
 // ---- riding -------------------------------------------------------------
 function wipe(r, why, by) {
   if (r.crash > 0 || r.safe > 0) return;
   r.crash = r.crashDur; r.trick = null; r.pts = 0; r.combo = 0; r.boost = false; puff(r.x, r.y + .4, r.d, 14, C.dirt, 3, 1, .4); chip(r.x, r.y + .3, r.d, 9, C.rock, 5);
   if (r === me) { pop(why); Snd.play('crash'); shake = 1; stats.crash++; }
-  if (by === me) { me.en = Math.min(100, me.en + 40); gain(100); stats.ko++; pop('Knockout!', r.name + ' is down. +$100'); Snd.play('crash'); slow = .35; }
+  if (by && by.net) Net.event({ k: 'ko', to: by.id, by: r.id }); if (by === me) scored(r);
+}
+function scored(r) {
+  { me.en = Math.min(100, me.en + 40); gain(100); stats.ko++; pop('Knockout!', r.name + ' is down. +$100'); Snd.play('crash'); if (!Net.racing) slow = .35; }
 }
 function recover(r) {
   const useAlt = Math.abs(alt(r.d)) > 12 && Math.abs(r.x - cx(r.d) - alt(r.d)) < Math.abs(r.x - cx(r.d)), f = d => cx(d) + (useAlt ? alt(d) : 0);
@@ -95,10 +101,11 @@ function hit(r) {
   if (!best && r.ammo > 0) return toss(r);
   r.punchT = .34; r.cool = .42; r.punchSide = best ? (best.x > r.x ? 1 : -1) : (r.steer < 0 ? -1 : 1);
   if (r === me) Snd.play('swing');
-  if (best) hurt(best, r, 34 * (r === me ? 1 + save.up.power * .16 : .62), Math.sign(best.x - r.x) || 1);
+  if (best) hurt(best, r, 34 * (r === me ? 1 + boosts().power * .16 : .62), Math.sign(best.x - r.x) || 1);
 }
 function hurt(o, by, dmg, dir) {
   if (o.safe > 0) return;
+  if (o.net) { Net.event({ k: 'hurt', to: o.id, by: by.id, dmg, dir }); puff(o.x, o.y + 1.2, o.d, 5, 0xfff6e6, 2.5, .25, .5); if (by === me) { Snd.play('hit'); shake = Math.max(shake, .45); me.en = Math.min(100, me.en + 12); } return; }
   o.hp -= dmg * (o === me ? 1 - (me.B.s[4] - 3) * .1 : 1); o.stagger = .45; o.yaw += dir * .22; o.v *= .9; puff(o.x, o.y + 1.2, o.d, 5, 0xfff6e6, 2.5, .25, .5);
   if (o === me || by === me) { Snd.play('hit'); shake = Math.max(shake, .45); if (by === me) me.en = Math.min(100, me.en + 12); }
   if (o.hp <= 0) wipe(o, by.name + ' knocked you off!', by);
@@ -106,6 +113,9 @@ function hurt(o, by, dmg, dir) {
 function toss(r) {
   r.ammo--; r.cool = .5; r.punchT = .34; r.punchSide = 1;
   let tg = null; for (const o of riders) if (o !== r && o.d > r.d + 2 && o.d < r.d + 75 && o.crash <= 0 && (!tg || o.d < tg.d)) tg = o;
+  if (Net.racing) Net.event({ k: 'toss', by: r.id, tg: tg ? tg.id : -1 }); launch(r, tg);
+}
+function launch(r, tg) {
   const m = new THREE.Mesh(GEO.can, propMat); scene.add(m); shots.push({ m, x: r.x, y: r.y + 1.4, d: r.d + 1, by: r, tg, t: 0, v: Math.max(r.v, 12) + 26, yaw: r.yaw }); if (r === me) Snd.play('swing');
 }
 function land(r) {
@@ -128,7 +138,7 @@ function ride(r, dt) {
   }
   for (const k of ['safe', 'punchT', 'cool', 'stagger']) if (r[k] > 0) r[k] -= dt;
   r.hp = Math.min(100, r.hp + dt * 5); if (r.ai) think(r, dt);
-  const up = r === me ? save.up : null, A = alt(r.d), offC = r.x - cx(r.d), onAlt = Math.abs(A) > 6 && Math.abs(offC - A) < Math.abs(offC);
+  const up = r === me ? boosts() : null, A = alt(r.d), offC = r.x - cx(r.d), onAlt = Math.abs(A) > 6 && Math.abs(offC - A) < Math.abs(offC);
   const tyaw = Math.atan(tan(cx, r.d + r.v * .22) + (onAlt ? tan(alt, r.d + r.v * .22) : 0));
   const st = r.stagger > 0 ? r.steer * .3 : r.steer, turn = (1.55 + (up ? up.grip * .09 + (r.B.s[2] - 3) * .09 : .2)) * (save.weather === 2 && up ? .9 : 1) * (r.ground ? 1 : .4);
   r.yaw += st * turn * dt; r.yaw += (tyaw - r.yaw) * (1 - Math.exp(-dt * (r.ground ? 1.5 : .7) * (1 - .55 * Math.abs(st)))); r.yaw = cl(r.yaw, -1.25, 1.25);
@@ -165,7 +175,9 @@ function ride(r, dt) {
   }
   if (r.safe <= 0) for (const q of goats) if (Math.abs(q.d - r.d) < 1.1 && Math.abs(q.x - r.x) < 1.1 && r.y < q.y + 1.7) wipe(r, q.kind === 'goat' ? 'Goat!' : 'Rolling boulder!');
 }
+function human(r) { if (!Net.racing || r === me) return me; let b = me; for (const o of riders) if (o.human && Math.abs(o.d - r.d) < Math.abs(b.d - r.d)) b = o; return b; }      // whoever this computer rider should race against
 function think(r, dt) {
+  const me = human(r);
   const f = d => cx(d) + (r.useAlt ? alt(d) : 0); r.laneT -= dt;
   if (r.laneT <= 0) { r.laneT = 1.2 + Math.random() * 2; r.lane = (Math.random() - .5) * 1.3; }
   for (const s of C.splits) if (Math.abs(r.d - s[0]) < 1) r.useAlt = Math.random() < .4;
@@ -179,7 +191,7 @@ function think(r, dt) {
   const aim = Math.atan(tan(f, r.d + 6) + cl((want - (r.x - f(r.d))) / 14, -.7, .7)); r.steer += (cl((aim - r.yaw) * 4.5, -1, 1) - r.steer) * (1 - Math.exp(-dt * 9));
   if (raceT > 6 && r.cool <= 0 && r.ground) { let foe = beside && Math.abs(gap) < 2.6 && Math.abs(dx) < 3.2; if (foe && Math.random() < dt * 1.5) hit(r); else if (r.ammo && gap > 8 && gap < 55 && Math.random() < dt * .25) hit(r); }
   r.wantBoost = r.en > 50 ? true : r.en < 6 ? false : r.wantBoost; r.en = Math.min(100, r.en + dt * 2.5);
-  if (!r.ground && !r.trick && r.airT > .1 && r.airT < .12 && Math.random() < (demo && r === me ? .9 : .4)) { const left = airLeft(r) * .85, L = Object.values(STUNTS).flatMap(F => [F.n, F.s, F.u, F.d]).filter(T => T.dur < left); if (L.length) stunt(r, L[Math.floor(Math.random() * L.length)], Math.random() < .5 ? -1 : 1); }
+  if (!r.ground && !r.trick && r.airT > .1 && r.airT < .12 && Math.random() < (demo && r.human ? .9 : .4)) { const left = airLeft(r) * .85, L = Object.values(STUNTS).flatMap(F => [F.n, F.s, F.u, F.d]).filter(T => T.dur < left); if (L.length) stunt(r, L[Math.floor(Math.random() * L.length)], Math.random() < .5 ? -1 : 1); }
 }
 function gain(n) { earned += n; $('cash').textContent = '$' + earned; }
 
@@ -189,12 +201,12 @@ function step(dt) {
   else { const t = Math.sign(inp.x) * Math.abs(inp.x) ** 1.25; me.steer += (t - me.steer) * (1 - Math.exp(-dt * 11)); me.wantBoost = inp.down.has('T'); me.brake = inp.down.has('C') && me.ground; if (inp.load && me.ground) me.load = Math.min(.5, (me.load || 0) + dt); }
   const wasB = me.boost;
   for (const q of goats) { const w = wid(q.d) + 1.5, s = Math.sin(raceT * .55 + q.ph); q.x = cx(q.d) + s * w; q.y = ground(q.x, q.d); }
-  for (const r of riders) ride(r, dt);
+  for (const r of riders) r.net ? remote(r, dt) : ride(r, dt);
   if (me.boost && !wasB) Snd.play('boost');
   // bumping
-  for (let i = 0; i < 6; i++) for (let j = i + 1; j < 6; j++) { const a = riders[i], b = riders[j]; if (a.crash > 0 || b.crash > 0) continue; const dx = b.x - a.x, dd = b.d - a.d; if (Math.abs(dx) < 1 && Math.abs(dd) < 1.5 && Math.abs(a.y - b.y) < 1.2) { const p = (1 - Math.abs(dx)) * .12 * (dx < 0 ? -1 : 1); a.x -= p; b.x += p; } }
+  for (let i = 0; i < 6; i++) for (let j = i + 1; j < 6; j++) { const a = riders[i], b = riders[j]; if (a.crash > 0 || b.crash > 0) continue; const dx = b.x - a.x, dd = b.d - a.d; if (Math.abs(dx) < 1 && Math.abs(dd) < 1.5 && Math.abs(a.y - b.y) < 1.2) { const p = (1 - Math.abs(dx)) * .12 * (dx < 0 ? -1 : 1); if (!a.net) a.x -= p; if (!b.net) b.x += p; } }
   // pickups
-  for (const p of R.picks) { if (p.d < me.d - 60) continue; if (p.d > me.d + 60) break; if (p.on) for (const r of riders) if (Math.abs(p.d - r.d) < 1.3 && Math.abs(p.x - r.x) < 1.35 && Math.abs(p.y - r.y - .8) < 1.7 && r.crash <= 0 && (!r.ai || p.kind !== 'coin')) {
+  for (const p of R.picks) { if (p.d < me.d - 60) continue; if (p.d > me.d + 60) break; if (p.on) for (const r of riders) if (Math.abs(p.d - r.d) < 1.3 && Math.abs(p.x - r.x) < 1.35 && Math.abs(p.y - r.y - .8) < 1.7 && r.crash <= 0 && !r.net && (!r.ai || p.kind !== 'coin')) {
     p.on = false; setPick(picksIM[p.kind], p, 0);
     if (p.kind === 'bottle') r.en = Math.min(100, r.en + 35); if (p.kind === 'can') r.ammo = Math.min(5, r.ammo + 2);
     if (r === me) { if (p.kind === 'coin') { gain(10); Snd.play('coin'); } else { Snd.play('pick'); pop(p.kind === 'can' ? 'Cans to throw' : 'Energy'); } } break; } }
@@ -203,13 +215,63 @@ function step(dt) {
     s.t += dt; if (s.tg && s.tg.crash <= 0) { const a = Math.atan2(s.tg.x - s.x, Math.max(1, s.tg.d - s.d)); s.yaw += (a - s.yaw) * Math.min(1, dt * 9); } else s.yaw += (Math.atan(tan(cx, s.d)) - s.yaw) * dt * 4;
     s.x += Math.sin(s.yaw) * s.v * dt; s.d += Math.cos(s.yaw) * s.v * dt; s.y += ((s.tg ? s.tg.y : ground(s.x, s.d)) + 1.2 - s.y) * Math.min(1, dt * 8);
     s.m.position.set(s.x, s.y, -s.d); s.m.rotation.set(s.t * 14, 0, s.t * 9);
-    for (const o of riders) if (o !== s.by && o.crash <= 0 && Math.abs(o.d - s.d) < 1.6 && Math.abs(o.x - s.x) < 1.1 && Math.abs(o.y + 1 - s.y) < 1.6) { hurt(o, s.by, s.by === me ? 60 + save.up.power * 8 : 40, Math.sin(s.yaw) || 1); scene.remove(s.m); return false; }
+    for (const o of riders) if (o !== s.by && o.crash <= 0 && Math.abs(o.d - s.d) < 1.6 && Math.abs(o.x - s.x) < 1.1 && Math.abs(o.y + 1 - s.y) < 1.6) { if (!s.by.net) hurt(o, s.by, s.by === me ? 60 + boosts().power * 8 : 40, Math.sin(s.yaw) || 1); scene.remove(s.m); return false; }
     if (s.t > 3) { scene.remove(s.m); return false; } return true;
   });
-  for (const r of riders) if (!r.done && r.d >= C.len) { r.done = raceT; if (r === me) { const p = place1(); if (p <= 3) for (const c of [0xff5a36, 0xffe14a, 0x5fe0c0, 0x5a8cff]) puff(me.x, me.y + 2.5, me.d + 6, 22, c, 6, .22, 1, .25); pop(p === 1 ? 'You win!' : 'Finished ' + ord(p)); Snd.play('trick'); resultT = 2.6; } }
+  for (const r of riders) if (!r.net && !r.done && r.d >= C.len) { r.done = Net.racing ? r3((performance.now() - goAt) / 1000) : raceT; if (r === me) { const p = place1(); if (p <= 3) for (const c of [0xff5a36, 0xffe14a, 0x5fe0c0, 0x5a8cff]) puff(me.x, me.y + 2.5, me.d + 6, 22, c, 6, .22, 1, .25); pop(p === 1 ? 'You win!' : 'Finished ' + ord(p)); Snd.play('trick'); resultT = 2.6; } }
   if (resultT > 0 && (resultT -= dt) <= 0) finish();
+  if (Net.racing && (sendT += dt) > .06) { sendT = 0; Net.states(riders.filter(r => !r.net).map(pack)); }
 }
-const ranked = () => [...riders].sort((a, b) => (a.done || 1e9) - (b.done || 1e9) || b.d - a.d), place1 = () => ranked().indexOf(me) + 1;
+// ---- racing with friends -------------------------------------------------
+// pack / state: one rider's position as a short list of numbers. The other phones roll it forward between updates.
+const LIST = Object.values(STUNTS).flatMap(F => [F.n, F.u, F.d, F.s]), r2 = v => Math.round(v * 100) / 100, r3 = v => Math.round(v * 1000) / 1000;
+let goAt = 0, sendT = 0, listT = 0, after = false;
+const pack = r => [r.id, r2(r.x), r2(r.d), r2(r.y), r2(r.v), r2(r.vy), r3(r.yaw), r2(r.pitch), r2(r.steer), (r.ground ? 1 : 0) | (r.boost ? 2 : 0) | (r.brake ? 4 : 0), r2(Math.max(0, r.crash)), r2(Math.max(0, r.safe)), r.trick ? LIST.indexOf(r.trick.T) : -1, r.trick ? r2(r.trick.t) : 0, r.trick ? r.trick.side : 1, r2(Math.max(0, r.punchT)), r.punchSide || 1, r3(r.done)];
+Net.on.state = (a, n) => {
+  const r = riders[a[0]], q = (i, lo, hi) => Net.num(a[i], lo, hi); if (!r || !r.net || n < r.sn && r.sn - n < 1e6 || mode === 'menu' || a.length < 18) return;
+  r.sn = n; r.age = 0; r.td = q(2, -20, C.len + 200); r.tx = Net.num(a[1], cx(r.td) - 90, cx(r.td) + 90); r.ty = q(3, -2000, 400); r.v = q(4, 0, 60); r.vy = q(5, -60, 40); r.tyaw = q(6, -1.3, 1.3); r.pitch = q(7, -1.5, 1.5); r.steer = q(8, -1, 1);
+  const f = q(9, 0, 7) | 0; if (r.ground && !(f & 1)) r.airT = 0; r.ground = !!(f & 1); r.boost = !!(f & 2); r.brake = !!(f & 4);
+  const c = q(10, 0, 3); if (c > 0 && r.crash <= 0) { puff(r.x, r.y + .4, r.d, 14, C.dirt, 3, 1, .4); chip(r.x, r.y + .3, r.d, 9, C.rock, 5); } r.crash = c; r.safe = q(11, 0, 3);
+  const T = LIST[q(12, -1, LIST.length - 1) | 0]; r.trick = T && !r.ground ? { T, t: q(13, 0, T.dur * 1.2), dur: T.dur, side: a[14] < 0 ? -1 : 1 } : null; r.punchT = q(15, 0, .4); r.punchSide = a[16] < 0 ? -1 : 1; r.done = q(17, 0, 3600);
+};
+function remote(r, dt) {
+  r.age += dt; const go = r.age < .4 ? 1 : Math.max(0, 1.8 - r.age * 2), k = 1 - Math.exp(-dt * 11), v = r.v * go; r.airT += dt;
+  r.tx += Math.sin(r.tyaw || 0) * v * dt; r.td += Math.cos(r.tyaw || 0) * v * dt; if (r.ground) r.ty += (surface(r.tx, r.td, r.ty) - r.ty) * k; else { r.vy -= GRAV * dt * go; r.ty = Math.max(r.ty + r.vy * dt * go, surface(r.tx, r.td, r.ty) - (r.crash > 0 ? 9 : 0)); }
+  r.x += Math.sin(r.yaw) * v * dt; r.d += Math.cos(r.yaw) * v * dt; if (Math.abs(r.td - r.d) + Math.abs(r.tx - r.x) > 12) { r.x = r.tx; r.d = r.td; r.y = r.ty; }
+  r.x += (r.tx - r.x) * k; r.d += (r.td - r.d) * k; r.y += (r.ty - r.y) * Math.min(1, k * 2.2); r.yaw += ((r.tyaw || 0) - r.yaw) * k;
+  if (r.crash > 0) r.crash = Math.max(.02, r.crash - dt); for (const q of ['safe', 'punchT']) if (r[q] > 0) r[q] -= dt; if (r.trick) r.trick.t = Math.min(r.trick.dur, r.trick.t + dt);
+  if (r.ground && r.crash <= 0 && Math.random() < v * dt * .5 && Math.abs(r.d - me.d) < 60) puff(r.x, r.y, r.d - .6, 1, wet(r) ? 0xa9bcc8 : C.dirt, 1.2, .7, .3, .06);
+}
+Net.on.event = m => {
+  const o = riders[m.to], by = riders[m.by]; if (!by || mode !== 'race' && mode !== 'done') return;
+  if (m.k === 'toss') { if (by.net) launch(by, riders[m.tg] || null); } else if (!o || o.net) return; else if (m.k === 'hurt') { if (o !== by && !o.done) hurt(o, by, m.dmg, m.dir); } else if (o === me) scored(by);
+};
+Net.on.dropped = slot => { const r = riders[slot]; if (!r || !r.net || !r.human) return; if (Net.host) takeOver(r); else r.human = false; if (mode !== 'menu') pop(r.name + ' left', 'A computer rider takes over'); };
+function takeOver(r) { r.net = r.human = false; r.ai = true; r.vy = 0; r.trick = null; r.hp = 100; if (r.crash > 0) r.crash = Math.max(r.crash, .1); r.pace = r.skill; }
+Net.on.start = () => { own = own || { course: save.course, weather: save.weather, time: save.time }; after = false; Object.assign(save, Net.pick); start(); mode = 'wait'; if (document.activeElement) document.activeElement.blur(); };
+Net.on.go = () => { if (mode !== 'wait') return; mode = 'count'; count = 3.6; goAt = performance.now() + 3600; };
+Net.on.ended = () => { if (mode === 'race' || mode === 'count') { save.cash += earned; store(); } prep(); lobby(); };
+Net.on.lobby = () => { if (!$('lobby').hidden) lobby(); };
+Net.on.lost = racing => {
+  if (racing && mode !== 'menu') { for (const r of riders) if (r.net) takeOver(r); after = true; if (mode === 'wait') { mode = 'count'; count = 3.6; } if (mode !== 'done') { raceT = Math.max(0, (performance.now() - goAt) / 1000) || raceT; pop('Lost the room', 'Finish against the computer'); return; } netList(); return; }
+  leaveRoom(); prep(); friends('The room closed.');
+};
+function leaveRoom() { if (Net.room) Net.leave(); after = false; if (own) { Object.assign(save, own); own = null; store(); } }
+function finishNet() {
+  mode = 'done'; const p = place1(), prize = [500, 350, 220, 120, 60, 30][p - 1]; save.cash += earned + prize; save.races++; store(); show('result'); $('hud').hidden = true; Snd.music(false);
+  $('rd').innerHTML = [['Prize for ' + ord(p), '$' + prize], ['Coins, stunts and knockouts', '$' + earned], ['Stunts landed', stats.stunts], ['Best jump', '$' + stats.best], ['Knockouts', stats.ko], ['Crashes', stats.crash]].map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join(''); netList();
+}
+const allIn = () => riders.every(r => !r.human || r.done);
+function netList() {
+  const L = ranked(), p = L.indexOf(me) + 1; $('rh').textContent = p === 1 ? 'You won' : 'You came ' + ord(p); $('rl').replaceChildren(...L.map((r, i) => { const li = document.createElement('li'); if (r === me) li.className = 'me'; for (const t of [i + 1, r.name + (r.human || after ? '' : ' (computer)'), r.done ? clock(r.done) : 'Still riding']) { const s = document.createElement('span'); s.textContent = t; li.append(s); } return li; }));
+  $('bNext').textContent = Net.room && Net.host && !allIn() ? 'End race for all' : Net.room ? 'Back to room' : 'Continue';
+}
+function nextNet() { $('bNext').textContent = 'Continue'; if (!Net.room) return home(); if (Net.host) Net.end(); else Net.back(); prep(); lobby(); }
+// name tags float over friends
+function drawTags() { $('tags').replaceChildren(...riders.map(r => { const b = document.createElement('b'); b.textContent = r.name; b.hidden = true; return b; })); }
+const tv = V(); function tags() { const on = Net.racing && (mode === 'race' || mode === 'count' || mode === 'wait') && $('pause').hidden; riders.forEach((r, i) => { const b = $('tags').children[i]; if (!b) return; let s = on && r.human && r !== me && Math.abs(r.d - me.d) < 110; if (s) { tv.set(r.x, r.y + 2.5, -r.d).project(cam); s = tv.z < 1 && Math.abs(tv.x) < 1.05 && Math.abs(tv.y) < 1.05; if (s) b.style.transform = `translate(${(tv.x + 1) / 2 * VIEW.w}px,${(1 - tv.y) / 2 * VIEW.h}px) translate(-50%,-100%)`; } if (b.hidden === !!s) b.hidden = !s; }); }
+
+const ranked = () => [...riders].sort((a, b) => (a.done || 1e9) - (b.done || 1e9) || (a.done ? a.id - b.id : b.d - a.d)), place1 = () => ranked().indexOf(me) + 1;
 const ord = n => n + (['th', 'st', 'nd', 'rd'][n] || 'th'), clock = s => Math.floor(s / 60) + ':' + (s % 60).toFixed(1).padStart(4, '0');
 
 // ---- camera -------------------------------------------------------------
@@ -253,12 +315,12 @@ function hud(dt) {
   $('en').style.transform = `scaleX(${me.en / 100})`; $('hpi').style.transform = `scaleX(${Math.max(0, me.hp) / 100})`; $('spd').firstChild.data = Math.round(me.v * 2.6);
   riders.forEach((r, i) => $('line').children[5 - i].style.left = cl(r.d / C.len, 0, 1) * 100 + '%');
   $('ammo').textContent = me.ammo ? me.ammo + (me.ammo > 1 ? ' cans' : ' can') : ''; hints();
-  let tip = ''; if (save.races < 1 && mode === 'race') for (const [t, s] of TIPS) if (raceT > t && raceT < t + 5) tip = s; $('tip').hidden = !tip; if (tip) $('tip').textContent = tip;
+  let tip = ''; if (save.races < 1 && mode === 'race') for (const [t, s] of TIPS) if (raceT > t && raceT < t + 5) tip = s; if (mode === 'wait') tip = 'Waiting for everyone to load'; $('tip').hidden = !tip; if (tip) $('tip').textContent = tip;
 }
-$('line').innerHTML = [...CAST].reverse().map((c, i) => `<i class="${i === 5 ? 'me' : ''}" style="background:#${c[1].toString(16).padStart(6, '0')}"></i>`).join('');
+const drawLine = () => $('line').innerHTML = [...CAST].reverse().map((c, i) => `<i class="${riders[5 - i] === me ? 'me' : ''}" style="background:#${c[1].toString(16).padStart(6, '0')}"></i>`).join('');
 
 // ---- screens ------------------------------------------------------------
-const show = id => ['menu', 'setup', 'garage', 'stunts', 'tour', 'pause', 'result'].forEach(s => $(s).hidden = s !== id);
+const show = id => ['menu', 'setup', 'garage', 'stunts', 'tour', 'pause', 'result', 'friends', 'lobby'].forEach(s => $(s).hidden = s !== id);
 function menu() {
   mode = 'menu'; Snd.music(false); $('hud').hidden = true; show('menu'); $('load').textContent = `Eight rounds, one world title. $${save.cash} in the bank`; $('foot').hidden = false; $('bSnd').textContent = save.sound ? 'Sound on' : 'Sound off'; $('bGfx').textContent = 'Graphics: ' + ['Auto', 'Low', 'Medium', 'High'][save.gfx]; riders.forEach(r => r.M.root.visible = true);
   $('courses').innerHTML = COURSES.map((c, i) => `<button data-i="${i}" id="course${i}" aria-pressed="${i === save.course}" ${i < save.open ? '' : 'disabled'}><b>${i + 1}</b><span>${c.name}</span><small>${i >= save.open ? 'Top 3 in round ' + i : (save.best[i] ? ord(save.best[i]) + ', ' : '') + c.place.split('.')[0]}</small></button>`).join('');
@@ -282,6 +344,7 @@ function wide() { if (!phone || !document.documentElement.requestFullscreen) ret
 const PTS = [25, 18, 15, 12, 10, 8];
 function standings() { const t = CAST.map((c, i) => ({ id: i, name: c[0], p: 0 })); for (const k in save.tour) save.tour[k].forEach((id, i) => t[id].p += PTS[i] * (+k === COURSES.length - 1 ? 2 : 1)); return t.sort((a, b) => b.p - a.p || a.id - b.id); }
 function finish() {
+  if (Net.racing || after) return finishNet();
   mode = 'done'; const L = ranked(), p = L.indexOf(me) + 1, k = save.course, last = k === COURSES.length - 1, prize = Math.round([500, 350, 220, 120, 60, 30][p - 1] * (1 + k * .25)); save.cash += earned + prize; save.races++; if (p <= (save.best[k] || 9)) save.tour[k] = L.map(r => r.id); save.best[k] = Math.min(save.best[k] || 9, p);
   const opened = p <= 3 && save.open === k + 1 && save.open < COURSES.length; if (opened) save.open++; store(); const champ = last && standings()[0].id === 0;
   $('rh').textContent = champ ? 'World champion!' : p === 1 ? 'You won' : 'You came ' + ord(p); $('rl').innerHTML = L.map((r, i) => `<li class="${r === me ? 'me' : ''}"><span>${i + 1}</span><span>${r.name}</span><span>${r.done ? clock(r.done) : 'Still riding'}</span></li>`).join('');
@@ -302,12 +365,41 @@ function garage() {
 }
 $('ups').onclick = e => { const k = e.target.dataset.k; if (!k || e.target.disabled) return; const c = price(save.up[k]); if (save.up[k] < 5 && save.cash >= c) { save.cash -= c; save.up[k]++; store(); Snd.init(); Snd.play('pick'); garage(); } };
 let was = '';
-function pause() { if (mode !== 'race' && mode !== 'count') return; was = mode; mode = 'pause'; release(); show('pause'); $('hud').hidden = true; Snd.music(false); }
+function pause() { if (Net.racing) { if (mode !== 'race' && mode !== 'count' && mode !== 'wait') return; release(); show('pause'); $('hud').hidden = true; $('bRe').hidden = true; $('pt').textContent = 'The race goes on'; return; } $('bRe').hidden = after; $('pt').textContent = 'Paused'; if (mode !== 'race' && mode !== 'count') return; was = mode; mode = 'pause'; release(); show('pause'); $('hud').hidden = true; Snd.music(false); }
 $('bGo').onclick = setup; $('bRide').onclick = start; $('bMenu').onclick = menu; $('prevB').onclick = () => turn(-1); $('nextB').onclick = () => turn(1); $('bGfx').onclick = () => { save.gfx = (save.gfx + 1) % 4; store(); pickQuality(); for (const k in chunks) dropChunk(k); stream(me.d, true); menu(); }; $('bGar').onclick = garage; $('bStu').onclick = stuntList; $('bTour').onclick = tour; $('bBack').onclick = $('bBack2').onclick = $('bBack3').onclick = menu; $('bHint').onclick = () => { save.hints = !save.hints; store(); stuntList(); }; $('bPause').onclick = pause;
-$('bRes').onclick = () => { if (mode !== 'pause') return; mode = was; show(''); $('hud').hidden = false; Snd.music(true); };
-$('bRe').onclick = start; const home = () => { prep(); menu(); }; $('bQuit').onclick = home; $('bNext').onclick = home;
+$('bRes').onclick = () => { if (Net.racing) { if ($('pause').hidden) return; } else if (mode !== 'pause') return; else mode = was; show(''); $('hud').hidden = false; Snd.music(true); };
+$('bRe').onclick = start; const home = () => { leaveRoom(); prep(); menu(); }; $('bQuit').onclick = home; $('bNext').onclick = () => Net.room || after ? nextNet() : home();
 $('bSnd').onclick = () => { save.sound = !save.sound; Snd.toggle(save.sound); store(); $('bSnd').textContent = save.sound ? 'Sound on' : 'Sound off'; };
-document.addEventListener('visibilitychange', () => document.hidden && pause());
+document.addEventListener('visibilitychange', () => document.hidden && !Net.racing && pause());
+
+// ---- friends and room screens ---------------------------------------------
+const busy = (on, t) => { $('bMake').disabled = $('bJoin').disabled = on; $('fm').textContent = t || ''; };
+function friends(msg) { mode = 'menu'; $('hud').hidden = true; show('friends'); $('nm').value = save.name; busy(false, msg); }
+function keepName() { save.name = Net.name($('nm').value); if (save.name === 'Rider' && !/rider/i.test($('nm').value)) save.name = ''; store(); return save.name || 'Rider'; }
+let tryN = 0;
+async function connect(f, t) { const n = ++tryN; Snd.init(); busy(true, t); try { await f(); if (n !== tryN) return Net.leave(); own = own || { course: save.course, weather: save.weather, time: save.time }; busy(false); lobby(); } catch (e) { if (n !== tryN) return; Net.leave(); busy(false, Net.why(e)); } }
+$('bFri').onclick = () => friends(); $('bBack4').onclick = () => { tryN++; if (!Net.room) Net.leave(); keepName(); menu(); };
+$('bMake').onclick = () => { const n = keepName(); connect(async () => { await Net.create(n, save.bike); Net.setPick({ course: save.course, weather: save.weather, time: save.time }); }, 'Making a room…'); };
+$('bJoin').onclick = () => { const n = keepName(); connect(() => Net.join($('cde').value, n, save.bike), 'Finding the room…'); };
+$('cde').oninput = () => { const v = Net.cleanCode($('cde').value); if (v !== $('cde').value) $('cde').value = v; }; $('cde').onkeydown = e => { if (e.key === 'Enter') $('bJoin').click(); };
+function lobby() {
+  mode = 'menu'; $('hud').hidden = true; Snd.music(false); show('lobby'); const P = Net.pick, H = Net.host, c = COURSES[P.course]; $('rc').textContent = Net.code;
+  $('who').replaceChildren(...Array.from({ length: 6 }, (_, i) => { const m = Net.members[i], li = document.createElement('li'); if (m && m.id === Net.me) li.className = 'me'; if (!m) li.style.opacity = .55; for (const t of [i + 1, m ? m.name + (m.id === Net.me ? ' (you)' : '') : 'Computer rider', m ? m.busy ? 'Racing' : BIKES[m.bike].name : '']) { const s = document.createElement('span'); s.textContent = t; li.append(s); } return li; }));
+  $('lb').innerHTML = BIKES.map((b, i) => `<button id="lb${i}" data-i="${i}" aria-pressed="${i === save.bike}" aria-label="${b.name}" style="--a:#${b.a.toString(16).padStart(6, '0')};--b:#${b.b.toString(16).padStart(6, '0')}"></button>`).join('');
+  $('lc').textContent = (P.course + 1) + '. ' + c.name; $('lp').textContent = c.place.split('.')[0]; for (const b of ['lcp', 'lcn']) $(b).hidden = !H;
+  const seg = (id, L, v) => $(id).innerHTML = L.map((n, i) => `<button id="${id}${i}" data-i="${i}" aria-pressed="${i === v}" ${H ? '' : 'disabled'}>${n}</button>`).join(''); seg('lw', WEATHER.map((w, i) => i === 2 && c.soft === 'snow' ? 'Snowfall' : w.name), P.weather); seg('lt', TIMES.map(t => t.name), P.time);
+  const wait = Net.members.some(m => m.busy); $('bLgo').hidden = !H; $('bLgo').disabled = wait; $('lm').textContent = H ? wait ? 'Waiting for riders to come back' : Net.members.length < 2 ? 'Send your friends the code or link' : '' : wait ? 'A race is on. You\'re in the next one' : 'Waiting for ' + (Net.members[0] ? Net.members[0].name : 'the host') + ' to start';
+}
+$('lb').onclick = e => { const b = e.target.closest('button'); if (!b) return; save.bike = +b.dataset.i; store(); Net.setBike(save.bike); lobby(); };
+const pickMap = n => { const i = (Net.pick.course + n + COURSES.length) % COURSES.length; Net.setPick({ course: i, weather: COURSES[i].weather, time: COURSES[i].time }); }; $('lcp').onclick = () => pickMap(-1); $('lcn').onclick = () => pickMap(1);
+$('lw').onclick = e => { const b = e.target.closest('button'); if (b) Net.setPick({ weather: +b.dataset.i }); }; $('lt').onclick = e => { const b = e.target.closest('button'); if (b) Net.setPick({ time: +b.dataset.i }); };
+$('bLgo').onclick = () => { if (Net.host && !Net.racing) { $('bLgo').disabled = true; $('lm').textContent = 'Loading the mountain…'; Net.start(i => ({ name: CAST[i][0], bike: i - 1, human: false })); } };
+$('bLx').onclick = () => { leaveRoom(); prep(); menu(); };
+$('bShare').onclick = async () => { const url = Net.link(), text = 'Race me in Gravity Grudge. Room code: ' + Net.code; try { if (phone && navigator.share) await navigator.share({ title: 'Gravity Grudge', text, url }); else { await navigator.clipboard.writeText(url); $('lm').textContent = 'Link copied'; } } catch (e) { if (e.name !== 'AbortError') $('lm').textContent = 'Share this code: ' + Net.code; } };
+function invited() { const m = /^#join-([a-z0-9]{5})$/i.exec(location.hash); if (!m) return; history.replaceState(null, '', location.pathname + location.search); friends('Enter your name, then join.'); $('cde').value = Net.cleanCode(m[1]); }
+addEventListener('hashchange', () => { if (!Net.room && mode === 'menu') invited(); });
+if (!canPlay()) $('bFri').hidden = true;
+function canPlay() { try { return self === top && !!window.RTCPeerConnection; } catch (e) { return false; } }
 
 // ---- input --------------------------------------------------------------
 // Touch, keyboard and gamepad each report a stick and a set of held face buttons; they are merged here.
@@ -342,7 +434,7 @@ for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) padEl.addE
 for (const n of ['contextmenu', 'gesturestart', 'dblclick']) document.addEventListener(n, e => e.preventDefault());
 const KEYS = { KeyK: 'X', Space: 'X', KeyJ: 'S', KeyX: 'S', KeyI: 'T', ShiftLeft: 'T', ShiftRight: 'T', KeyL: 'C' };
 addEventListener('keydown', e => {
-  if (e.code === 'Escape' || e.code === 'KeyP') return mode === 'pause' ? $('bRes').click() : pause();
+  if (e.code === 'Escape' || e.code === 'KeyP') return !$('pause').hidden ? $('bRes').click() : pause();
   if (mode !== 'race' && mode !== 'count') return; if (/Arrow|Space/.test(e.code)) e.preventDefault(); if (!e.repeat) { held.add(e.code); keys(); }
 });
 addEventListener('keyup', e => { if (held.delete(e.code)) keys(); });
@@ -351,7 +443,7 @@ let padStart = false, padOK = true;
 function gamepad() {        // a real controller, where the browser allows it
   if (!padOK) return; let g; try { g = [...(navigator.getGamepads ? navigator.getGamepads() : [])].find(Boolean); } catch (e) { padOK = false; return; } if (!g) return;
   const B = i => g.buttons[i] && g.buttons[i].pressed, ax = i => Math.abs(g.axes[i] || 0) > .16 ? g.axes[i] : 0, q = src.pad; q.x = ax(0) || (B(15) ? 1 : 0) - (B(14) ? 1 : 0); q.y = -ax(1) || (B(12) ? 1 : 0) - (B(13) ? 1 : 0);
-  q.b = new Set([[0, 'X'], [1, 'C'], [2, 'S'], [3, 'T'], [7, 'T'], [6, 'C']].filter(([i]) => B(i)).map(a => a[1])); const st = B(9); if (st && !padStart) mode === 'pause' ? $('bRes').click() : pause(); padStart = st; if (mode === 'race' || mode === 'count') merge3();
+  q.b = new Set([[0, 'X'], [1, 'C'], [2, 'S'], [3, 'T'], [7, 'T'], [6, 'C']].filter(([i]) => B(i)).map(a => a[1])); const st = B(9); if (st && !padStart) !$('pause').hidden ? $('bRes').click() : pause(); padStart = st; if (mode === 'race' || mode === 'count') merge3();
 }
 
 // ---- main loop ----------------------------------------------------------
@@ -363,12 +455,12 @@ function tick(real) {
   if (mode === 'count') {
     const b = Math.ceil(count); count -= real; const a = Math.ceil(count); time += real;
     if (count <= 0) { mode = 'race'; pop('Go!'); Snd.play('go'); riders.forEach(r => r.v = 8); } else if (a !== b && a <= 3) { pop(String(a)); Snd.play('beep'); }
-  } else if (mode === 'race') { acc += dt; while (acc >= DT && mode === 'race') { step(DT); acc -= DT; } Snd.ride(me.v, me.ground && me.crash <= 0); }
+  } else if (mode === 'race' || Net.racing && mode === 'done') { acc += dt; while (acc >= DT && (mode === 'race' || mode === 'done')) { step(DT); acc -= DT; } Snd.ride(me.v, me.ground && me.crash <= 0); }
   else time += real; U.uTime.value = time;
-  poseRider.d = me.d; for (const r of riders) { poseRider(r.M, r, mode === 'done' ? 0 : dt, time); r.M.man.visible = mode !== 'setup'; if (mode === 'setup') r.M.root.visible = r === me; }
+  poseRider.d = me.d; for (const r of riders) { poseRider(r.M, r, mode === 'done' && !Net.racing ? 0 : dt, time); r.M.man.visible = mode !== 'setup'; if (mode === 'setup') r.M.root.visible = r === me; }
   for (const g of goats) { const w = wid(g.d) + 1.5; if (mode !== 'race') { g.x = cx(g.d) + Math.sin(raceT * .55 + g.ph) * w; g.y = ground(g.x, g.d); } if (g.kind === 'boulder') { g.m.position.set(g.x, g.y + .9, -g.d); g.m.rotation.z = -g.x * .8; continue; } g.m.position.set(g.x, g.y + Math.abs(Math.sin(time * 7)) * .12, -g.d); g.m.rotation.y = Math.cos(raceT * .55 + g.ph) > 0 ? -1.57 : 1.57; }
   for (const p of R.picks) { if (p.d < me.d - 8) continue; if (p.d > me.d + 110) break; if (p.on) setPick(picksIM[p.kind], p, time * 2.6 + p.d); }
-  stream(me.d); camera(dt || real); Fx.update(dt, cam, ground); if (!$('hud').hidden) hud(real);
+  stream(me.d); camera(dt || real); Fx.update(dt, cam, ground); if (!$('hud').hidden) hud(real); tags(); if (mode === 'done' && Net.racing && (listT -= real) < 0) { listT = .5; netList(); }
 }
 const pn = V(0, 1, 0), pp = V(); let lastMode = '';
 function render() {       // the reflection plane follows the slope of the trail just ahead
@@ -376,12 +468,12 @@ function render() {       // the reflection plane follows the slope of the trail
   ren.info.reset(); Post.draw(scene, cam, { normal: pn, point: pp, time, cut: fresh || mode !== lastMode, blur: mode === 'race' && !calm ? sm(12, 30, me.v) * .75 : 0 }); fresh = false; lastMode = mode;
 }
 function frame(now) {
-  requestAnimationFrame(frame); const raw = (now - last) / 1000; last = now; tick(Math.min(raw, .05)); render();
+  requestAnimationFrame(frame); const raw = (now - last) / 1000; last = now; tick(Math.min(raw, Net.racing ? .12 : .05)); render();
   // step quality down on slow phones
   if (mode === 'race' && raw < .2) { frames++; if (raw > .026) slowF++; if (frames > 150) { if (slowF > 75 && !save.gfx) { if (lvl) lvl--; else if (squeeze > .7) squeeze -= .15; quality(); } frames = slowF = 0; } }
 }
 Snd.toggle(save.sound); if (save.course >= save.open) save.course = 0;
-setTimeout(() => { prep(); menu(); requestAnimationFrame(t => { last = t; frame(t); }); }, 30);
+setTimeout(() => { prep(); menu(); invited(); requestAnimationFrame(t => { last = t; frame(t); }); }, 30);
 // test hook: run a race without waiting for real time
 window.GG = { sim(sec) { for (let i = 0; i < sec * 60; i++) tick(DT); }, get s() { return { mode, raceT, me, riders, stats, earned, C, R }; }, auto(v) { demo = v; }, run(sec) { for (let i = 0; i < sec * 60; i++) tick(DT); render(); }, render, relight, Post, scene, cam, setLevel(i) { lvl = i; quality(); }, stunt(T, s = 1) { stunt(me, T, s); }, airLeft, standings, inp, save, ren };
 }
