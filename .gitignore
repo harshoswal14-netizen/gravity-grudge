@@ -1,0 +1,6 @@
+.claude/
+# one-off scripts from development
+tools/fix*.js
+tools/patch*.js
+tools/*_new.js
+tools/pwa_html.js
