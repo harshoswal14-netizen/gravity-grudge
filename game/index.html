@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Gravity Grudge</title>
-<meta name="claude:search" content="A 3D downhill mountain bike world championship game for phones, played in landscape. Race five rivals over eight maps inspired by Canada, Utah, Switzerland, Chile, India, Ethiopia, New Zealand and a Himalayan final. Clear canyon gaps, drops and ladder bridges, and land 24 stunts with a joystick plus two face buttons, like a console pad. Five bikes, weather, time of day and upgrades. Race up to five friends online with a room code. Arcade MTB freeride and combat racing.">
+<meta name="claude:search" content="A 3D downhill mountain bike world championship game for phones, played in landscape. Race five rivals over eight maps inspired by Canada, Utah, Switzerland, Chile, India, Ethiopia, New Zealand and a Himalayan final. Clear canyon gaps, drops and ladder bridges, and land 24 stunts with a joystick plus two face buttons, like a console pad. Five bikes, weather, time of day and upgrades. Race up to five friends online with a room code. Ride every map by mountain bike or snowboard. Arcade MTB freeride and combat racing.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#24182b">
@@ -36,8 +36,9 @@ h2{font-size:clamp(32px,10cqh,56px)}
 .alt{background:#24182be0;font-size:18px;flex:1;padding:0 8px}
 .go:active,.alt:active{transform:translateY(2px)}
 #menu{background:linear-gradient(#24182b55,#24182b00 26%,#24182b00 40%,#24182bee 82%)}
-#bInst{position:absolute;right:calc(16px + var(--r));top:calc(12px + var(--t));min-height:44px;padding:0 16px;border-radius:6px;background:var(--plate);color:var(--dark);font-weight:700;font-size:18px}
-#how{position:absolute;right:calc(16px + var(--r));top:calc(64px + var(--t));width:270px;background:#24182bf5;border-radius:8px;padding:10px 14px;font-size:16px;line-height:1.25}
+#bInst,#bUp{position:absolute;right:calc(16px + var(--r));top:calc(62px + var(--t));min-height:44px;padding:0 16px;border-radius:6px;background:var(--plate);color:var(--dark);font-weight:700;font-size:18px}
+#how{position:absolute;right:calc(16px + var(--r));top:calc(114px + var(--t));width:270px;background:#24182bf5;border-radius:8px;padding:10px 14px;font-size:16px;line-height:1.25}
+#sp{position:absolute;right:calc(16px + var(--r));top:calc(12px + var(--t));width:240px}#sp button{font-weight:700;font-size:18px}
 #menu p{margin:6px 0 0;font-size:18px;text-shadow:0 1px 6px #24182b}
 #foot{margin-top:auto;display:grid;gap:8px;width:100%}
 .courses{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
@@ -131,29 +132,31 @@ input{font:inherit;font-size:20px;height:46px;width:100%;padding:0 12px;border-r
 <section id="menu" class="screen">
   <h1>Gravity<br>Grudge</h1>
   <p id="load">Building the mountain…</p>
+  <div class="seg" id="sp" role="group" aria-label="Sport"></div>
+  <button id="bUp" hidden>Update ready: reload</button>
   <button id="bInst" hidden>Install app</button>
   <div id="how" hidden>In Safari, tap the Share button, then Add to Home Screen. The game then opens full screen and works offline.</div>
   <div id="foot" hidden>
     <div class="courses" id="courses"></div>
-    <div class="row"><button class="go" id="bGo">Ride</button><button class="alt" id="bFri">Friends</button><button class="alt" id="bGar">Garage</button><button class="alt" id="bStu">Stunts</button><button class="alt" id="bTour">Standings</button><button class="alt" id="bGfx"></button><button class="alt" id="bSnd">Sound on</button></div>
+    <div class="row"><button class="go" id="bGo">Ride</button><button class="alt" id="bFri">Friends</button><button class="alt" id="bGar">Garage</button><button class="alt" id="bStu">Stunts</button><button class="alt" id="bTour">Standings</button><button class="alt" id="bGfx" style="flex:1.35;padding:0 6px"></button><button class="alt" id="bSnd">Sound on</button></div>
   </div>
 </section>
 <section id="setup" class="screen" hidden>
   <div><h2 id="bn"></h2><p id="ba"></p></div>
-  <button class="arrow" id="prevB" aria-label="Previous bike"><svg viewBox="0 0 24 24"><path d="M16 3 7 12l9 9"/></svg></button><button class="arrow" id="nextB" aria-label="Next bike"><svg viewBox="0 0 24 24"><path d="m8 3 9 9-9 9"/></svg></button>
+  <button class="arrow" id="prevB" aria-label="Previous"><svg viewBox="0 0 24 24"><path d="M16 3 7 12l9 9"/></svg></button><button class="arrow" id="nextB" aria-label="Next"><svg viewBox="0 0 24 24"><path d="m8 3 9 9-9 9"/></svg></button>
   <div id="info"><b id="cn"></b><p id="cp"></p><div class="pips" id="cd"></div><p id="ca"></p></div>
   <div class="sheet"><div class="box"><div class="bikes" id="bikes"></div><div class="stats" id="bs"></div></div><div class="seg" id="wx" role="group" aria-label="Weather"></div><div class="seg" id="tm" role="group" aria-label="Time of day"></div><div class="row"><button class="alt" id="bMenu" style="flex:.5">Back</button><button class="go" id="bRide">Start race</button></div></div>
 </section>
 <section id="garage" class="screen veil" hidden><div class="card"><div class="top"><h2>Garage</h2><b id="bank" style="font-size:26px"></b><button class="go" id="bBack">Done</button></div><div id="ups" class="two"></div></div></section>
 <section id="stunts" class="screen veil" hidden><div class="card" style="max-width:860px;gap:8px;padding:10px 16px"><div class="top"><h2>Stunts</h2><button class="alt" id="bHint" style="margin-left:auto;padding:0 14px"></button><button class="go" id="bBack2">Done</button></div><p style="margin:0;font-size:15px;line-height:1.2">In the air, hold the stick in a direction and press two buttons together, or quickly one after the other. Finish before you land. Chain stunts in one jump to multiply the cash.</p><div class="fam" id="fam"></div></div></section>
-<section id="tour" class="screen veil" hidden><div class="card"><div class="top"><h2>World tour standings</h2><button class="go" id="bBack3">Done</button></div><div class="two"><ol id="tl2"></ol><dl id="td"></dl></div></div></section>
+<section id="tour" class="screen veil" hidden><div class="card"><div class="top"><h2 id="th">World tour standings</h2><button class="go" id="bBack3">Done</button></div><div class="two"><ol id="tl2"></ol><dl id="td"></dl></div></div></section>
 <section id="pause" class="screen veil" hidden><div class="card"><h2 id="pt">Paused</h2><p style="margin:0;font-size:17px">Hold Cross and release to hop; hold it longer to go higher. Square hits, Triangle boosts, Circle brakes. In the air, stick plus two buttons does a stunt.<br>Keyboard: arrows or WASD for the stick, K Cross, J Square, I Triangle, L Circle. A PlayStation or Xbox pad may work too, if your browser allows it.</p><div class="row"><button class="go" id="bRes">Keep riding</button><button class="alt" id="bRe">Restart</button><button class="alt" id="bQuit">Quit race</button></div></div></section>
 <section id="friends" class="screen veil" hidden><div class="card"><div class="top"><h2>Race friends</h2><button class="alt" id="bBack4" style="padding:0 18px">Back</button></div>
   <div class="two"><div class="col"><label for="nm">Your name</label><input id="nm" maxlength="12" autocomplete="off" spellcheck="false" placeholder="Rider"><button class="go" id="bMake">Make a room</button></div>
   <div class="col"><label for="cde">Friend's room code</label><input id="cde" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="5 characters"><button class="go" id="bJoin">Join room</button></div></div>
   <p id="fm" role="status"></p><p class="fine">Up to 6 players, each on their own phone. Phones connect directly to each other, so players' devices can see each other's internet address. Only race people you know.</p></div></section>
 <section id="lobby" class="screen veil" hidden><div class="card lob"><div class="top"><button class="alt" id="bLx" style="padding:0 16px">Leave</button><div class="code">Room <b id="rc"></b></div><button class="alt" id="bShare" style="padding:0 16px">Share link</button></div>
-  <div class="two"><div class="col"><ol id="who"></ol><div class="bikes" id="lb" role="group" aria-label="Your bike"></div></div>
+  <div class="two"><div class="col"><ol id="who"></ol><div class="bikes" id="lb" role="group" aria-label="Your ride"></div><div class="seg" id="ls" role="group" aria-label="Sport"></div></div>
   <div class="col"><div class="mapr"><button id="lcp" aria-label="Previous map">&#8249;</button><div><b id="lc"></b><span id="lp"></span></div><button id="lcn" aria-label="Next map">&#8250;</button></div><div class="seg" id="lw" role="group" aria-label="Weather"></div><div class="seg" id="lt" role="group" aria-label="Time of day"></div><p id="lm" role="status"></p><button class="go" id="bLgo">Start race</button></div></div></div></section>
 <section id="result" class="screen veil" hidden><div class="card" style="max-width:760px"><div class="top"><h2 id="rh"></h2><button class="go" id="bNext">Continue</button></div><div class="two"><ol id="rl"></ol><dl id="rd"></dl></div></div></section>
 </div>
@@ -164,6 +167,7 @@ input{font:inherit;font-size:20px;height:46px;width:100%;padding:0 12px;border-r
 <script src="post.js"></script>
 <script src="fx.js"></script>
 <script src="rider.js"></script>
+<script src="board.js"></script>
 <script src="sound.js"></script>
 <script src="net.js"></script>
 <script src="game.js"></script>

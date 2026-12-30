@@ -69,7 +69,8 @@ function ground(x, d) {
   if (L) for (const f of L) if (d > f.a && d < f.b) {
     const u = d - f.a, n = f.b - f.a, env = sm(0, 6, u) * sm(0, 6, n - u);
     if (f.t === 'whoops') y += .75 * (.5 - .5 * Math.cos(u / 9 * 6.2832)) * sm(3, 0, td) * env;
-    else if (f.t === 'pipe') { const q = cl(Math.abs(off) / w, 0, 1.25); y += q * q * 2.6 * sm(0, 22, u) * sm(0, 22, n - u); }
+    else if (f.t === 'rollers') y += 1.35 * (.5 - .5 * Math.cos(u / 18 * 6.2832)) * sm(3, 0, td) * env;
+    else if (f.t === 'pipe') { const q = cl(Math.abs(off) / w, 0, 1.25); y += q * q * (C.board ? 4.2 : 2.6) * sm(0, 22, u) * sm(0, 22, n - u); }
     else if (f.t === 'ford') { y -= .95 * env; S.zone = f; }
     else if (f.t === 'garden' || f.t === 'stairs') S.zone = f;
     else if (f.t === 'gap' && d > f.g0 && d < f.g1) { y -= f.deep * sm(f.g0, f.g0 + 1.6, d) * (1 - sm(f.g1 - 1.6, f.g1, d)); S.zone = f; }
@@ -78,16 +79,16 @@ function ground(x, d) {
   return y;
 }
 const rampX = (r, d) => cx(d) + r.off + (r.alt ? alt(d) : 0);
-const PROF = { kick: t => t * t, table: t => t < .4 ? Math.pow(t / .4, 1.7) : t < .58 ? 1 : 1 - sm(.58, 1, t), ladder: t => sm(0, .28, t) };
+const PROF = { kick: t => t * t, table: t => t < .4 ? Math.pow(t / .4, 1.7) : t < .58 ? 1 : 1 - sm(.58, 1, t), ladder: t => sm(0, .28, t), rail: t => sm(0, .22, t) };
 function topOf(r, t, g) { return r.t === 'bridge' ? mix(r.y0, r.y1, t) : g + r.h * PROF[r.t](t); }
 // ground plus timber. yh = the rider's height: you can pass underneath a ladder or bridge.
 function surface(x, d, yh = 1e9) {
   let y = ground(x, d);
-  S.ramp = 0;
+  S.ramp = 0; S.rail = null;
   const list = R.rampAt[Math.floor(d / CH)];
   if (list) for (const r of list) {
     const t = (d - r.d) / r.len;
-    if (t >= 0 && t <= 1 && Math.abs(x - rampX(r, d)) < r.w / 2) { const h = topOf(r, t, S.y); if ((r.t === 'ladder' || r.t === 'bridge') && yh < h - .9) continue; if (h > y) { y = h; S.ramp = r.t === 'kick' ? t : .01; if (r.t === 'bridge') S.zone = null; } }
+    if (t >= 0 && t <= 1 && Math.abs(x - rampX(r, d)) < r.w / 2) { const h = topOf(r, t, S.y); if ((r.t === 'ladder' || r.t === 'bridge' || r.t === 'rail') && yh < h - .8) continue; if (h > y) { y = h; S.ramp = r.t === 'kick' ? t : .01; S.rail = r.t === 'rail' ? r : null; if (r.t === 'bridge') S.zone = null; } }
   }
   return S.y = y;
 }
@@ -101,7 +102,7 @@ const plants = d => { if (!C.zones) return C.scen; let s = C.zones[0][3]; for (c
 const PAINT_HOUSE = [0xe8c15a, 0xd9694a, 0x5aa6b8, 0xe89aa0, 0x86b070, 0xf2ead8, 0x7a86c8, 0xe08a3a];
 function plan(r) {                 // lay the feature list down the hill, clear of the shortcuts
   const G = C.diff; let d = 200, i = 0;
-  const LEN = { drop: 18, gap: 62, booter: 120, table: 34, whoops: 63, pipe: 120, garden: 62, ladder: 54, ford: 18, stairs: 46 };
+  const LEN = { drop: 18, gap: 62, booter: 120, table: 34, whoops: 63, pipe: 120, garden: 62, ladder: 54, ford: 18, stairs: 46, line: 200, rail: 54, rollers: 90 };
   while (i < 60) {
     const t = C.run[i % C.run.length], n = LEN[t]; if (d + n > C.len - 130) break;
     const s = C.splits.find(s => d + n + 25 > s[0] && d < s[1] + 20); if (s) { d = s[1] + 22; continue; }
@@ -110,14 +111,16 @@ function plan(r) {                 // lay the feature list down the hill, clear 
     if (t === 'gap') { const L = 13 + G * 2.1; f.s = r() < .5 ? -1 : 1; f.g0 = d + 10; f.g1 = f.g0 + L; f.b = f.g1 + 2; f.deep = C.lava ? 4 : 11; f.off = -f.s * 1.5; R.falls.push({ a: f.g0, h: 2.6, run: L }); f.c0 = d - 48; f.c1 = f.g1 + 44; }
     if (t === 'booter') { f.off = (r() - .5) * 3; const h = 6 + G * .6; R.falls.push({ a: d + 26, h, run: 24 }); f.c0 = d - 45; f.c1 = d + 112; }
     if (t === 'ladder') f.off = (r() < .5 ? -1 : 1) * 2.4;
+    if (t === 'line') { f.off = (r() - .5) * 2; f.c0 = d - 30; f.c1 = d + 236; for (let k = 0; k < 3; k++) R.falls.push({ a: d + 78 * k + 18, h: 2.6 + G * .15, run: 36 }); }
+    if (t === 'rail') { f.off = (r() < .5 ? -1 : 1) * 2.2; f.c0 = d - 28; }
     if (t === 'table') { f.off = (r() - .5) * 2; f.c1 = d + 70; }
     d = f.c1 + C.every * (.55 + r() * .5) - 20; i++;
   }
   R.falls.sort((a, b) => a.a - b.a);
   for (const f of R.feats) for (let k = Math.floor((f.a - 2) / CH); k <= Math.floor((f.b + 2) / CH); k++) (R.featAt[k] = R.featAt[k] || []).push(f);
 }
-function generate(i) {
-  C = COURSES[i]; const r = rng(C.seed); C.p1 = r() * 6; C.p2 = r() * 6;
+function generate(i, board) {
+  C = board ? winter(COURSES[i], i) : COURSES[i]; const r = rng(C.seed); C.p1 = r() * 6; C.p2 = r() * 6;
   R = { ramps: [], rampAt: {}, obs: {}, scen: {}, picks: [], goats: [], fans: [], feats: [], featAt: {}, falls: [] };
   plan(rng(C.seed + 3));
   const at = (map, d, v) => (map[Math.floor(d / CH)] = map[Math.floor(d / CH)] || []).push(v);
@@ -136,6 +139,11 @@ function generate(i) {
     if (f.t === 'booter') { wood({ t: 'kick', d: f.a, off: f.off, h: 3.2 + G * .16, len: 13, w: 6.6 }); coins(f.a + 24, f.off, false, 5, 5); }
     if (f.t === 'table') { wood({ t: 'table', d: f.a, off: f.off, h: 2.3 + G * .1, len: 32, w: 6.4 }); }
     if (f.t === 'ladder') { wood({ t: 'ladder', d: f.a, off: f.off, h: 2.4 + G * .1, len: n, w: 2.7 }); coins(f.a + 18, f.off, false, 0, 6); pick('bottle', f.b - 5, f.off); }
+    const rail = (d, off, len) => { wood({ t: 'rail', d, off, h: 1.15, len, w: 2 }); };
+    if (f.t === 'line') for (let k = 0; k < 3; k++) { const o = f.off * (k % 2 ? -1 : 1); wood({ t: 'kick', d: f.a + 78 * k, off: o, h: 2 + k * .45 + G * .07, len: 10, w: 6.4 }); coins(f.a + 78 * k + 22, o, false, 3.5, 5); }
+    if (f.t === 'rail') { rail(f.a, f.off, 30); rail(f.a + 22, -f.off, 30); coins(f.a + 10, f.off, false, 0, 4.4); }
+    if (f.t === 'stairs' && C.board) rail(f.a + 2, wid(f.a) * .45, 40);
+    if (f.t === 'rollers') coins(f.a + 9, 0, false, 0, 18);
     if (f.t === 'garden') for (let k = 0; k < 20 + G; k++) { const d = f.a + r() * n, x = cx(d) + (r() * 2 - 1) * wid(d); at(R.scen, d, { type: 'rock', d, x, y: ground(x, d) - .28, s: .3 + r() * .25, rot: r() * 6 }); }
     if (f.t === 'garden') { obst('boulder', f.a + n * .35, 2.6 - r() * 5); obst('boulder', f.a + n * .8, 2.6 - r() * 5); }
     if (f.t === 'pipe') { coins(f.a + 30, wid(f.a + 30) * .7); coins(f.a + 70, -wid(f.a + 70) * .7); }
@@ -147,8 +155,9 @@ function generate(i) {
   while (d < C.len - 90) {
     const f = busy(d); if (f) { d = f.c1 + 2; continue; }
     const next = R.feats.find(q => q.c0 > d), room = (next ? next.c0 : C.len - 90) - d, w = wid(d) - 2, s = r() < .5 ? -1 : 1; let k = n === 0 ? 9.5 : r() * 10; const G = C.diff, gapy = 36 - G * 1.6;
-    if (k < 2.2 && room > 85) { ramp(d, s * r() * w * .45, false, 2 + r() * 1.1); const o = R.ramps[R.ramps.length - 1]; coins(d + 24, o.off, false, 1.5); d += 84; }
+    if (k < (C.board ? 4.2 : 2.2) && room > 85) { ramp(d, s * r() * w * .45, false, 2 + r() * 1.1); const o = R.ramps[R.ramps.length - 1]; coins(d + 24, o.off, false, 1.5); d += 84; }
     else if (k < 4.8 + G * .12) { obst('boulder', d, s * w * (.3 + r() * .6)); if (r() < .4 + G * .06) obst('boulder', d + 10, -s * w * r()); coins(d, -s * w * .6); d += gapy; }
+    else if (C.board && k < 6.2 && room > 50) { const o = s * (w - 1.5) * r(); wood({ t: 'rail', d, off: o, h: 1.15, len: 24 + r() * 14, w: 2 }); coins(d + 9, o, false, 0, 4); d += 56; }
     else if (k < 6.6) { obst('log', d, s * (w - 2) * r()); d += gapy; }
     else if (k < 7.6) { pick('can', d, s * w * r()); d += 26; }
     else if (k < 8.9) { pick('bottle', d, s * w * r()); d += 26; }
@@ -171,6 +180,7 @@ function generate(i) {
     if (SOLID[type]) at(R.obs, dd, { hidden: true, type, d: dd, x, y, r: SOLID[type] * o.s, h: 3 });
   }
   const crowd = (a, b, n) => { for (let k = 0; k < n; k++) { const dd = mix(a, b, r()), s = r() < .5 ? -1 : 1, x = cx(dd) + s * (wid(dd) + 2.4 + r() * 2.2); at(R.scen, dd, { type: 'fan', d: dd, x, y: ground(x, dd), s: .95 + r() * .2, rot: s > 0 ? 1.57 : -1.57, tint: [0xff5a36, 0xffe14a, 0x5fe0c0, 0x5a8cff, 0xffffff, 0xd070e0][Math.floor(r() * 6)] }); } };
+  if (C.board) for (let q = 60; q < C.len - 30; q += 44) for (const s of [-1, 1]) { const x = cx(q) + s * (wid(q) + 1.3); if (!inChasm(q)) at(R.scen, q, { type: 'flag', d: q, x, y: ground(x, q) - .1, s: .8, rot: s > 0 ? 0 : 3.14, tint: s > 0 ? 0xff3a30 : 0x2a6af0 }); }
   const K = C.final ? 2 : 1; crowd(4, 34, 30 * K); crowd(C.len - 45 * K, C.len + 26, 55 * K);
   for (const o of R.ramps) if (!o.alt && o.t !== 'bridge') crowd(o.d - 6, o.d + 1, 4 * K);
   if (C.final) for (let q = 0; q < 7; q++) for (const s of [-1, 1]) { const dd = C.len - 170 + q * 32, x = cx(dd) + s * (wid(dd) + 6.5); at(R.scen, dd, { type: 'tower', d: dd, x, y: ground(x, dd) - .3, s: 1, rot: s > 0 ? -1.57 : 1.57 }); }
@@ -240,16 +250,16 @@ function foliage(c, g) {          // grass tufts and loose stones beside the tra
   }
 }
 function rampMesh(r) {
-  const p = [], c = [], pm = [], high = r.t === 'ladder' || r.t === 'bridge', N = Math.max(8, Math.ceil(r.len / (high ? .9 : 1.1))), wood = [0xc98d55, 0xb87a45], hw = r.w / 2;
-  const q = (a, b, e, f, color) => { const L = lin(color); for (const v of [a, b, e, a, e, f]) { p.push(...v); pm.push(.7, 0, 0, .8); c.push(L.r, L.g, L.b); } };
+  const p = [], c = [], pm = [], snow = C.board && (r.t === 'kick' || r.t === 'table'), bar = r.t === 'rail', high = bar || r.t === 'ladder' || r.t === 'bridge', N = Math.max(8, Math.ceil(r.len / (high ? .9 : 1.1))), wood = snow ? [0xdfe8fb, 0xcbd9f4] : bar ? [0xffd21f, 0xff5a36] : [0xc98d55, 0xb87a45], under = snow ? 0x9fb4dc : bar ? 0x5a6274 : 0x8a5632, hw = bar ? .2 : r.w / 2;
+  const q = (a, b, e, f, color) => { const L = lin(color); for (const v of [a, b, e, a, e, f]) { p.push(...v); bar ? pm.push(.25, .6, 0, 0) : pm.push(.7, 0, 0, .8); c.push(L.r, L.g, L.b); } };
   const pt = (k, s, top) => { const t = cl(k / N, 0, 1), d = r.d + t * r.len, x = rampX(r, d) + s * hw, g = ground(x, d), y = topOf(r, t, ground(rampX(r, d), d)); return [x, top ? (high ? y : g + (y - ground(rampX(r, d), d))) + .03 : high ? y - .16 : g - .4, -d]; };
   for (let k = 0; k < N; k++) {
-    const kick = r.t === 'kick', e = high ? .88 : 1;
-    q(pt(k, -1, 1), pt(k, 1, 1), pt(k + e, 1, 1), pt(k + e, -1, 1), kick && k === N - 1 || r.t === 'ladder' && k > N - 3 ? 0xffe14a : kick && k === N - 2 ? 0xff5a36 : wood[k % 2]);
-    q(pt(k, 1, 0), pt(k + e, 1, 0), pt(k + e, 1, 1), pt(k, 1, 1), 0x8a5632); q(pt(k + e, -1, 0), pt(k, -1, 0), pt(k, -1, 1), pt(k + e, -1, 1), 0x8a5632);
+    const kick = r.t === 'kick', e = high && !bar ? .88 : 1;
+    q(pt(k, -1, 1), pt(k, 1, 1), pt(k + e, 1, 1), pt(k + e, -1, 1), kick && k === N - 1 || r.t === 'ladder' && k > N - 3 ? 0xffe14a : kick && k === N - 2 ? 0xff5a36 : wood[bar ? k >> 2 & 1 : k % 2]);
+    q(pt(k, 1, 0), pt(k + e, 1, 0), pt(k + e, 1, 1), pt(k, 1, 1), under); q(pt(k + e, -1, 0), pt(k, -1, 0), pt(k, -1, 1), pt(k + e, -1, 1), under);
     if (high && k % 5 === 2) for (const s of [-.85, .85]) { const a = pt(k, s, 0), g = ground(a[0], -a[2]); if (a[1] - g < .3 || a[1] - g > 9 && r.t === 'bridge' && k !== 2) continue; const z = .09, P4 = (dx, dz, y) => [a[0] + dx, y, a[2] + dz]; for (const [i, j] of [[-z, z], [z, z], [z, -z], [-z, -z]].map((e, n, A) => [e, A[(n + 1) % 4]])) q(P4(...i, g - .3), P4(...j, g - .3), P4(...j, a[1]), P4(...i, a[1]), 0x6d4227); }
   }
-  q(pt(N, 1, 0), pt(N, -1, 0), pt(N, -1, 1), pt(N, 1, 1), 0x6d4227);
+  q(pt(N, 1, 0), pt(N, -1, 0), pt(N, -1, 1), pt(N, 1, 1), under);
   const m = new THREE.Mesh(build(p, null, c, pm), propMat); m.layers.enable(1); m.castShadow = m.receiveShadow = true; return m;
 }
 

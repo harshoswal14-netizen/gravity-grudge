@@ -2,12 +2,15 @@
 {
 const $ = id => document.getElementById(id);
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
-const GRAV = 15, DT = 1 / 60;
+let GRAV = 15;                // a little lower on a snowboard, for longer air
+const DT = 1 / 60;
 
 // ---- saved progress -----------------------------------------------------
 const UPS = [['speed', 'Drivetrain', 'Higher top speed'], ['accel', 'Legs', 'Faster out of crashes'], ['grip', 'Tyres', 'Sharper steering, less drag off trail'], ['power', 'Fists', 'Hits do more damage']];
-const save = { cash: 0, open: 1, up: { speed: 0, accel: 0, grip: 0, power: 0 }, best: {}, sound: true, course: 0, races: 0, bike: 0, weather: 0, time: 0, gfx: 0, tour: {}, hints: true, name: '' };
-try { const s = JSON.parse(localStorage.getItem('gravity-grudge-v1')); if (s) Object.assign(save, s, { up: { ...save.up, ...s.up } }); } catch (e) {}
+const SNOW_UPS = [['Wax', 'Higher top speed'], ['Legs', 'Faster out of crashes'], ['Edges', 'Sharper carving, less drag in powder'], ['Fists', 'Hits do more damage']];
+const save = { cash: 0, open: 1, up: { speed: 0, accel: 0, grip: 0, power: 0 }, best: {}, sound: true, course: 0, races: 0, bike: 0, weather: 0, time: 0, gfx: 0, tour: {}, hints: true, name: '', sport: 0, snow: { best: {}, tour: {} } };
+const record = () => save.sport ? save.snow : save;        // each sport has its own results; unlocked maps are shared
+try { const s = JSON.parse(localStorage.getItem('gravity-grudge-v1')); if (s) Object.assign(save, s, { snow: { ...save.snow, ...s.snow }, up: { ...save.up, ...s.up } }); } catch (e) {}
 let own = null;               // your own map, weather and time, kept aside while a friend's room decides them
 const store = () => { try { localStorage.setItem('gravity-grudge-v1', JSON.stringify({ ...save, ...own })); } catch (e) {} };
 const boosts = () => Net.racing ? { speed: 2, accel: 2, grip: 2, power: 2 } : save.up;       // friends race on equal terms
@@ -37,7 +40,7 @@ const inp = { x: 0, y: 0, down: new Set(), t: {}, load: false };
 
 function loadCourse(i) {
   if (courseGroup) { for (const k in chunks) dropChunk(k); scene.remove(courseGroup); }
-  generate(i); makeTerrMat(); chunks = {};
+  generate(i, save.sport); useSport(C.board); GRAV = C.board ? 13 : 15; makeTerrMat(); chunks = {};
   courseGroup = new THREE.Group(); scene.add(courseGroup); relight();
   courseGroup.add(gate(8, 'START', 0xffe14a), gate(C.len, 'FINISH', 0xff5a36));
   picksIM = {}; for (const kind of ['coin', 'bottle', 'can']) { const L = R.picks.filter(p => p.kind === kind); const im = new THREE.InstancedMesh(GEO[kind], propMat, Math.max(1, L.length)); im.frustumCulled = false; im.layers.enable(1); L.forEach((p, q) => { p.i = q; im.setColorAt(q, col.set(0xffffff)); setPick(im, p, 0); }); picksIM[kind] = im; courseGroup.add(im); }
@@ -57,7 +60,7 @@ function stream(d, all) {
 }
 function lineUp() {
   const N = Net.racing, mine = N ? Net.slot : 0; riders.forEach(r => scene.remove(r.M.root)); riders = CAST.map((c, i) => {
-    const q = N && Net.roster[i], B = q ? BIKES[q.bike] : i ? BIKES[i - 1] : BIKES[save.bike], M = makeRider(c[1], B, c[3], i ? c[2] : null); scene.add(M.root); const slot = i ? i - 1 + (i > 2 ? 1 : 0) : 2, d = 4 - (slot % 2) * 1.8, x = cx(d) + (slot - 2.5) * 2.5;
+    const q = N && Net.roster[i], K = kit(save.sport), B = q ? K[q.bike] : i ? K[i - 1] : K[save.bike], M = (save.sport ? makeBoarder : makeRider)(c[1], B, c[3], i ? c[2] : null); scene.add(M.root); const slot = i ? i - 1 + (i > 2 ? 1 : 0) : 2, d = 4 - (slot % 2) * 1.8, x = cx(d) + (slot - 2.5) * 2.5;
     return { id: i, B, name: i === mine ? 'You' : q ? q.name : c[0], human: q ? q.human : !i, ai: q ? !q.human && Net.host : i > 0, net: N && i !== mine && (q.human || !Net.host), tx: x, td: d, ty: y0(x, d), age: 0, sn: 0, M, x, d, y: surface(x, d), v: 0, vy: 0, yaw: 0, steer: 0, pitch: 0, ground: true, airT: 0, hp: 100, en: 45, crash: 0, crashDur: 1.8, safe: 0, punchT: 0, cool: 0, ammo: 0, trick: null, pts: 0, combo: 0, lane: (Math.random() - .5) * 1.2, laneT: 0, useAlt: false, skill: C.skill * (1.035 - .018 * i), done: 0, stagger: 0 };
   });
   me = riders[mine]; drawLine(); drawTags();
@@ -79,12 +82,12 @@ function recover(r) {
   // don't put anyone back on top of a boulder
   for (let k = 0; k < 6; k++) { const o = near(r.d + 5).some(o => !o.hidden && Math.abs(o.d - r.d - 5) < 11 && Math.abs(o.x - f(r.d)) < o.r + 1.2); if (!o) break; r.d += 5; }
   const G = R.feats.find(q => q.t === 'gap' && r.d > q.a - 42 && r.d < q.g1 + 4); if (G) r.d = r.d > G.g0 - 1 ? G.g1 + 6 : G.a - 42;       // past the gap, or back far enough for a run-up
-  r.x = f(r.d); r.y = surface(r.x, r.d, ground(r.x, r.d)); r.yaw = Math.atan(tan(f, r.d)); r.v = 9; r.vy = 0; r.ground = true; r.safe = 1.6; r.hp = 100; r.crash = 0; r.steer = 0; r.trick = r.next = null; r.over = false; r.load = 0;
+  r.grind = null; r.x = f(r.d); r.y = surface(r.x, r.d, ground(r.x, r.d)); r.yaw = Math.atan(tan(f, r.d)); r.v = 9; r.vy = 0; r.ground = true; r.safe = 1.6; r.hp = 100; r.crash = 0; r.steer = 0; r.trick = r.next = null; r.over = false; r.load = 0;
 }
 const near = d => { const c = Math.floor(d / CH), a = R.obs[c] || [], q = (d - c * CH) > CH - 8 ? R.obs[c + 1] : d - c * CH < 8 ? R.obs[c - 1] : null; return q ? a.concat(q) : a; };
 function hop(r, load = .2) {      // holding the button longer loads a bigger hop
   if (r.crash > 0 || !r.ground) return; const k = Math.min(1, load / .35);
-  r.ground = false; r.airT = 0; r.load = 0; r.vy += (r.onRamp > .45 ? 2.6 + k * 2.6 : 4.2 + k * 2.4) + (r === me ? (r.B.s[3] - 3) * .35 : 0); if (r === me) { Snd.play('hop'); if (r.onRamp > .45) pop('Big air!'); }
+  r.ground = false; r.airT = 0; r.load = 0; r.vy += (r.onRamp > .45 ? 2.6 + k * 2.6 : 4.2 + k * 2.4) + (r === me ? (r.B.s[3] - 3) * .35 : 0) + (C.board ? .8 : 0); r.grind = null; if (r === me) { Snd.play('hop'); if (r.onRamp > .45) pop('Big air!'); }
 }
 // how long until this rider touches down
 function airLeft(r) { let y = r.y, vy = r.vy, x = r.x, d = r.d; const hx = Math.sin(r.yaw) * r.v * .08, hd = Math.cos(r.yaw) * r.v * .08; for (let t = 0; t < 4.5; t += .08) { vy -= GRAV * .08; y += vy * .08; x += hx; d += hd; if (y <= surface(x, d)) return t; } return 4.5; }
@@ -92,7 +95,7 @@ function stunt(r, T, side) {
   if (r.ground || r.crash > 0) return; if (r.trick) { r.next = [T, side]; return; }
   r.trick = { T, t: 0, dur: T.dur * (r === me ? 1 - (r.B.s[3] - 3) * .03 : 1), side }; if (r === me) { pop(T.name); Snd.play('swing'); }
 }
-const pickStunt = (pair, x, y) => { const F = STUNTS[pair], side = x < 0 ? -1 : 1; return Math.hypot(x, y) < .42 ? [F.n, 1] : Math.abs(x) >= Math.abs(y) ? [F.s, side] : [y > 0 ? F.u : F.d, 1]; };
+const pickStunt = (pair, x, y) => { const F = TRICKS[pair], side = x < 0 ? -1 : 1; return Math.hypot(x, y) < .42 ? [F.n, 1] : Math.abs(x) >= Math.abs(y) ? [F.s, side] : [y > 0 ? F.u : F.d, 1]; };
 function hit(r) {
   if (r.crash > 0 || r.cool > 0) return;
   if (!r.ground) return;
@@ -122,7 +125,7 @@ function land(r) {
   const rough = r.airT > .5; r.ground = true;
   if (r.trick) { if (r.trick.t < r.trick.dur * .84) { wipe(r, 'Bailed the ' + r.trick.T.name.replace(/^[A-Z](?=[a-z])/, c => c.toLowerCase()) + '!'); return; } bank(r); }
   if (r.pts) {
-    const p = r.pts * r.combo; r.en = Math.min(100, r.en + p * .3); r.v += 2.5;
+    const p = Math.round(r.pts * r.combo / 5) * 5; r.en = Math.min(100, r.en + p * .3); r.v += 2.5;
     if (r === me) { gain(p); stats.trick += p; stats.stunts += r.combo; stats.best = Math.max(stats.best, p); pop(r.combo > 1 ? r.combo + '-stunt combo!' : r.last, '+$' + p); Snd.play('trick'); }
     r.pts = 0; r.combo = 0;
   }
@@ -140,16 +143,21 @@ function ride(r, dt) {
   r.hp = Math.min(100, r.hp + dt * 5); if (r.ai) think(r, dt);
   const up = r === me ? boosts() : null, A = alt(r.d), offC = r.x - cx(r.d), onAlt = Math.abs(A) > 6 && Math.abs(offC - A) < Math.abs(offC);
   const tyaw = Math.atan(tan(cx, r.d + r.v * .22) + (onAlt ? tan(alt, r.d + r.v * .22) : 0));
-  const st = r.stagger > 0 ? r.steer * .3 : r.steer, turn = (1.55 + (up ? up.grip * .09 + (r.B.s[2] - 3) * .09 : .2)) * (save.weather === 2 && up ? .9 : 1) * (r.ground ? 1 : .4);
-  r.yaw += st * turn * dt; r.yaw += (tyaw - r.yaw) * (1 - Math.exp(-dt * (r.ground ? 1.5 : .7) * (1 - .55 * Math.abs(st)))); r.yaw = cl(r.yaw, -1.25, 1.25);
+  const st = r.stagger > 0 ? r.steer * .3 : r.steer, turn = (1.55 + (up ? up.grip * .09 + (r.B.s[2] - 3) * .09 : .2)) * (save.weather === 2 && up ? .9 : 1) * (r.ground ? 1 : .4) * (C.board ? 1.18 : 1), rider = Math.abs(r.d - me.d) < 60;
+  r.yaw += st * turn * dt; r.yaw += (tyaw - r.yaw) * (1 - Math.exp(-dt * (r.ground ? C.board ? 1.25 : 1.5 : .7) * (1 - .55 * Math.abs(st)))); r.yaw = cl(r.yaw, -1.25, 1.25);
   // speed
   const g0 = surface(r.x, r.d, r.y), td = S.td, Z = r.ground && S.zone ? S.zone.t : '', hx = Math.sin(r.yaw), hd = Math.cos(r.yaw); r.onRamp = S.ramp;
+  const rail = r.ground && S.rail; if (r.ground && !rail) r.grind = null;
+  if (rail) {               // locked on: slide to the end or hop off
+    r.x += (rampX(rail, r.d) - r.x) * (1 - Math.exp(-dt * 14)); r.yaw += (Math.atan(tan(cx, r.d)) - r.yaw) * (1 - Math.exp(-dt * 14)); if (r.grind !== rail) { r.grind = rail; r.combo++; r.last = 'Rail grind'; r.grindT = 0; } r.pts += dt * 90;
+    if (rider && Math.random() < .5) chip(r.x, r.y, r.d, 1, 0xffc040, 3); if (r === me && (r.grindT -= dt) <= 0) { r.grindT = .11; Snd.play('grind'); }
+  } else if (C.board && r.ground && rider && Math.abs(r.steer) > .45 && r.v > 9 && Math.random() < .8) puff(r.x - Math.sign(r.steer) * .3, r.y, r.d - .3, 2, 0xf2f6ff, 2.6, .5, .5, .3);
   let rough = sm(0, 3, td); if (Z === 'garden') rough = Math.max(rough, .22); if (Z && r === me && Z !== 'gap') shake = Math.max(shake, { garden: .2, stairs: .16 }[Z] || 0);
   if (Z === 'ford') { r.v *= Math.exp(-dt * .9); if (Math.random() < .7) puff(r.x, r.y + .1, r.d, 3, 0xc4d6da, 3.2, .4, .5, .7); }
   r.boost = r.wantBoost && r.ground && r.en > 0 && !r.done; if (r.boost) r.en = Math.max(0, r.en - 24 * dt);
   if (r.ground) {
-    const slope = ground(r.x + hx * 1.5, r.d + hd * 1.5) - ground(r.x - hx * 1.5, r.d - hd * 1.5), top = (up ? 25.5 + up.speed * .85 + (r.B.s[0] - 3) * .5 : 26.5 * r.pace) + (r.boost ? 11 : 0), P = (up ? 7 + up.accel * 1.1 + (r.B.s[1] - 3) * .7 : 8) + (r.boost ? 9 : 0);
-    let a = P * Math.max(0, 1 - r.v / top) - slope / 3 * GRAV * .5 - .0026 * r.v * r.v - rough * r.v * (.3 - (up ? up.grip * .03 : 0));
+    const slope = ground(r.x + hx * 1.5, r.d + hd * 1.5) - ground(r.x - hx * 1.5, r.d - hd * 1.5), top = (C.board ? 1 : 0) + (up ? 25.5 + up.speed * .85 + (r.B.s[0] - 3) * .5 : 26.5 * r.pace) + (r.boost ? 11 : 0), P = (up ? 7 + up.accel * 1.1 + (r.B.s[1] - 3) * .7 : 8) + (r.boost ? 9 : 0);
+    let a = P * (C.board ? .8 : 1) * Math.max(0, 1 - r.v / top) - slope / 3 * (C.board ? 8.6 : 7.5) - .0026 * r.v * r.v - rough * r.v * (.3 - (up ? up.grip * .03 : 0)) * (C.board ? .6 : 1);
     if (r.brake || r.done) a = -(r.done ? 9 : 15) + (r.v < 6 ? 6 : 0); r.v = Math.max(r.done || r.brake ? 0 : 4, r.v + a * dt);
     if (Math.random() < r.v * dt * (rough ? 1.4 : .5) && Math.abs(r.d - me.d) < 60) { const w = wet(r), bx = r.x - hx * .6, bd = r.d - hd * .6; puff(bx, r.y, bd, 1, w ? 0xa9bcc8 : rough > .5 ? C.b : C.dirt, w ? 2 : 1.2, w ? .3 : .75, w ? .42 : .3, w ? .7 : .06); if (Math.random() < .16) chip(bx, r.y, bd, 1, rough > .5 ? C.b : C.rock, 2.2); }
   }
@@ -157,8 +165,8 @@ function ride(r, dt) {
   // height
   const g = surface(r.x, r.d, r.y), over = S.over, cliff = S.cliff; r.vy -= GRAV * dt; const ny = r.y + r.vy * dt;
   if (r.ground) {
-    if (ny > g + .07) { r.ground = false; r.airT = 0; r.y = ny; if (r.load > .04 && ny > g + .3) { r.vy += 1.6 + Math.min(1, r.load / .35) * 2.6; pop('Perfect pop!'); Snd.play('hop'); } r.load = 0; }
-    else { r.vy = cl((g - r.y) / dt, -r.v * 1.2, r.v * .62); r.y = g; r.pitch = Math.atan2(g - g0, Math.max(.05, r.v * dt)); if (r.v < 1) r.pitch = 0; }
+    const held = r.grind && S.rail; if (ny > g + .07 && !held) { r.ground = false; r.airT = 0; r.y = ny; if (r.load > .04 && ny > g + .3) { r.vy += 1.6 + Math.min(1, r.load / .35) * 2.6; pop('Perfect pop!'); Snd.play('hop'); } r.load = 0; }
+    else { r.vy = held ? 3 : cl((g - r.y) / dt, -r.v * 1.2, r.v * .62); r.y = g; r.pitch = Math.atan2(g - g0, Math.max(.05, r.v * dt)); if (r.v < 1) r.pitch = 0; }
   } else {
     r.airT += dt; r.y = ny; r.pitch = cl(r.vy / 30, -.5, .35); if (r.trick && (r.trick.t += dt) >= r.trick.dur) bank(r);
     if (ny <= g) { r.y = g; land(r); r.vy = cl(r.vy, -r.v * .5, 0); }
@@ -191,7 +199,7 @@ function think(r, dt) {
   const aim = Math.atan(tan(f, r.d + 6) + cl((want - (r.x - f(r.d))) / 14, -.7, .7)); r.steer += (cl((aim - r.yaw) * 4.5, -1, 1) - r.steer) * (1 - Math.exp(-dt * 9));
   if (raceT > 6 && r.cool <= 0 && r.ground) { let foe = beside && Math.abs(gap) < 2.6 && Math.abs(dx) < 3.2; if (foe && Math.random() < dt * 1.5) hit(r); else if (r.ammo && gap > 8 && gap < 55 && Math.random() < dt * .25) hit(r); }
   r.wantBoost = r.en > 50 ? true : r.en < 6 ? false : r.wantBoost; r.en = Math.min(100, r.en + dt * 2.5);
-  if (!r.ground && !r.trick && r.airT > .1 && r.airT < .12 && Math.random() < (demo && r.human ? .9 : .4)) { const left = airLeft(r) * .85, L = Object.values(STUNTS).flatMap(F => [F.n, F.s, F.u, F.d]).filter(T => T.dur < left); if (L.length) stunt(r, L[Math.floor(Math.random() * L.length)], Math.random() < .5 ? -1 : 1); }
+  if (!r.ground && !r.trick && r.airT > .1 && r.airT < .12 && Math.random() < (demo && r.human ? .9 : .4)) { const left = airLeft(r) * .85, L = TRICK_LIST.filter(T => T.dur < left); if (L.length) stunt(r, L[Math.floor(Math.random() * L.length)], Math.random() < .5 ? -1 : 1); }
 }
 function gain(n) { earned += n; $('cash').textContent = '$' + earned; }
 
@@ -224,15 +232,15 @@ function step(dt) {
 }
 // ---- racing with friends -------------------------------------------------
 // pack / state: one rider's position as a short list of numbers. The other phones roll it forward between updates.
-const LIST = Object.values(STUNTS).flatMap(F => [F.n, F.u, F.d, F.s]), r2 = v => Math.round(v * 100) / 100, r3 = v => Math.round(v * 1000) / 1000;
+const r2 = v => Math.round(v * 100) / 100, r3 = v => Math.round(v * 1000) / 1000;
 let goAt = 0, sendT = 0, listT = 0, after = false;
-const pack = r => [r.id, r2(r.x), r2(r.d), r2(r.y), r2(r.v), r2(r.vy), r3(r.yaw), r2(r.pitch), r2(r.steer), (r.ground ? 1 : 0) | (r.boost ? 2 : 0) | (r.brake ? 4 : 0), r2(Math.max(0, r.crash)), r2(Math.max(0, r.safe)), r.trick ? LIST.indexOf(r.trick.T) : -1, r.trick ? r2(r.trick.t) : 0, r.trick ? r.trick.side : 1, r2(Math.max(0, r.punchT)), r.punchSide || 1, r3(r.done)];
+const pack = r => [r.id, r2(r.x), r2(r.d), r2(r.y), r2(r.v), r2(r.vy), r3(r.yaw), r2(r.pitch), r2(r.steer), (r.ground ? 1 : 0) | (r.boost ? 2 : 0) | (r.brake ? 4 : 0) | (r.grind && r.ground ? 8 : 0), r2(Math.max(0, r.crash)), r2(Math.max(0, r.safe)), r.trick ? TRICK_LIST.indexOf(r.trick.T) : -1, r.trick ? r2(r.trick.t) : 0, r.trick ? r.trick.side : 1, r2(Math.max(0, r.punchT)), r.punchSide || 1, r3(r.done)];
 Net.on.state = (a, n) => {
   const r = riders[a[0]], q = (i, lo, hi) => Net.num(a[i], lo, hi); if (!r || !r.net || n < r.sn && r.sn - n < 1e6 || mode === 'menu' || a.length < 18) return;
   r.sn = n; r.age = 0; r.td = q(2, -20, C.len + 200); r.tx = Net.num(a[1], cx(r.td) - 90, cx(r.td) + 90); r.ty = q(3, -2000, 400); r.v = q(4, 0, 60); r.vy = q(5, -60, 40); r.tyaw = q(6, -1.3, 1.3); r.pitch = q(7, -1.5, 1.5); r.steer = q(8, -1, 1);
-  const f = q(9, 0, 7) | 0; if (r.ground && !(f & 1)) r.airT = 0; r.ground = !!(f & 1); r.boost = !!(f & 2); r.brake = !!(f & 4);
+  const f = q(9, 0, 15) | 0; r.grind = !!(f & 8); if (r.ground && !(f & 1)) r.airT = 0; r.ground = !!(f & 1); r.boost = !!(f & 2); r.brake = !!(f & 4);
   const c = q(10, 0, 3); if (c > 0 && r.crash <= 0) { puff(r.x, r.y + .4, r.d, 14, C.dirt, 3, 1, .4); chip(r.x, r.y + .3, r.d, 9, C.rock, 5); } r.crash = c; r.safe = q(11, 0, 3);
-  const T = LIST[q(12, -1, LIST.length - 1) | 0]; r.trick = T && !r.ground ? { T, t: q(13, 0, T.dur * 1.2), dur: T.dur, side: a[14] < 0 ? -1 : 1 } : null; r.punchT = q(15, 0, .4); r.punchSide = a[16] < 0 ? -1 : 1; r.done = q(17, 0, 3600);
+  const T = TRICK_LIST[q(12, -1, TRICK_LIST.length - 1) | 0]; r.trick = T && !r.ground ? { T, t: q(13, 0, T.dur * 1.2), dur: T.dur, side: a[14] < 0 ? -1 : 1 } : null; r.punchT = q(15, 0, .4); r.punchSide = a[16] < 0 ? -1 : 1; r.done = q(17, 0, 3600);
 };
 function remote(r, dt) {
   r.age += dt; const go = r.age < .4 ? 1 : Math.max(0, 1.8 - r.age * 2), k = 1 - Math.exp(-dt * 11), v = r.v * go; r.airT += dt;
@@ -248,7 +256,7 @@ Net.on.event = m => {
 };
 Net.on.dropped = slot => { const r = riders[slot]; if (!r || !r.net || !r.human) return; if (Net.host) takeOver(r); else r.human = false; if (mode !== 'menu') pop(r.name + ' left', 'A computer rider takes over'); };
 function takeOver(r) { r.net = r.human = false; r.ai = true; r.vy = 0; r.trick = null; r.hp = 100; if (r.crash > 0) r.crash = Math.max(r.crash, .1); r.pace = r.skill; }
-Net.on.start = () => { own = own || { course: save.course, weather: save.weather, time: save.time }; after = false; Object.assign(save, Net.pick); start(); mode = 'wait'; if (document.activeElement) document.activeElement.blur(); };
+Net.on.start = () => { keepOwn(); after = false; Object.assign(save, Net.pick); start(); mode = 'wait'; if (document.activeElement) document.activeElement.blur(); };
 Net.on.go = () => { if (mode !== 'wait') return; mode = 'count'; count = 3.6; goAt = performance.now() + 3600; };
 Net.on.ended = () => { if (mode === 'race' || mode === 'count') { save.cash += earned; store(); } prep(); lobby(); };
 Net.on.lobby = () => { if (!$('lobby').hidden) lobby(); };
@@ -256,6 +264,7 @@ Net.on.lost = racing => {
   if (racing && mode !== 'menu') { for (const r of riders) if (r.net) takeOver(r); after = true; if (mode === 'wait') { mode = 'count'; count = 3.6; } if (mode !== 'done') { raceT = Math.max(0, (performance.now() - goAt) / 1000) || raceT; pop('Lost the room', 'Finish against the computer'); return; } netList(); return; }
   leaveRoom(); prep(); friends('The room closed.');
 };
+function keepOwn() { own = own || { course: save.course, weather: save.weather, time: save.time, sport: save.sport }; }
 function leaveRoom() { if (Net.room) Net.leave(); after = false; if (own) { Object.assign(save, own); own = null; store(); } }
 function finishNet() {
   mode = 'done'; const p = place1(), prize = [500, 350, 220, 120, 60, 30][p - 1]; save.cash += earned + prize; save.races++; store(); show('result'); $('hud').hidden = true; Snd.music(false);
@@ -299,12 +308,13 @@ function camera(dt) {
 // ---- heads-up display ---------------------------------------------------
 function pop(t, s) { const e = $('pop'); e.textContent = t; if (s) { const k = document.createElement('small'); k.textContent = s; e.append(k); } e.classList.remove('on'); void e.offsetWidth; e.classList.add('on'); popT = 1.4; }
 const TIPS = [[1, 'Left stick steers'], [5, 'Hold Cross, let go to hop. Let go at the lip of a ramp for a perfect pop'], [12, 'In the air: stick plus two buttons does a stunt'], [18, 'Try Cross and Square together for a backflip'], [25, 'Square hits a rival beside you'], [31, 'Hold Triangle to spend the green bar on boost']];
+const SNOW_TIPS = [[1, 'Left stick carves'], [5, 'Hold Cross, let go to hop. Let go at the lip of a ramp for a perfect pop'], [12, 'Ride onto a yellow rail to grind it for cash'], [18, 'In the air, Square and Triangle together does a grab'], [25, 'Try Cross and Circle together for a 360'], [31, 'Hold Triangle to spend the green bar on boost']];
 const SHAPE = { X: '<path d="m5 5 14 14M19 5 5 19"/>', S: '<path d="M4.5 4.5h15v15h-15z"/>', C: '<circle cx="12" cy="12" r="8.2"/>', T: '<path d="M12 4 21 19.5H3z"/>' }, sym = k => `<svg class="sy s${k}" viewBox="0 0 24 24" aria-hidden="true">${SHAPE[k]}</svg>`;
 for (const [k, n] of [['T', 'Boost'], ['C', 'Brake'], ['X', 'Hop'], ['S', 'Hit']]) $('b' + k).innerHTML = sym(k) + `<span>${n}</span>`;
 let hintKey = '';
 function hints() {           // which stunts the current stick direction gives, and whether there is time
   const on = save.hints && !me.ground && me.crash <= 0 && mode === 'race', left = on ? airLeft(me) : 0, show = on && (left > .6 || !$('hint').hidden && left > .15); $('hint').hidden = !show; $('pad').classList.toggle('air', !me.ground); if (!show) return;
-  const busy = me.trick ? me.trick.dur - me.trick.t : 0, L = Object.keys(STUNTS).map(k => [k, pickStunt(k, inp.x, inp.y)[0]]), key = L.map(([k, T]) => T.name + (T.dur * .84 + busy < left)).join(); if (key === hintKey) return; hintKey = key;
+  const busy = me.trick ? me.trick.dur - me.trick.t : 0, L = Object.keys(TRICKS).map(k => [k, pickStunt(k, inp.x, inp.y)[0]]), key = L.map(([k, T]) => T.name + (T.dur * .84 + busy < left)).join(); if (key === hintKey) return; hintKey = key;
   $('hint').innerHTML = L.map(([k, T]) => `<div class="${T.dur * .84 + busy < left ? '' : 'no'}">${sym(k[0])}${sym(k[1])}<em>${T.name}</em></div>`).join('');
 }
 let hudT = 0;
@@ -315,7 +325,7 @@ function hud(dt) {
   $('en').style.transform = `scaleX(${me.en / 100})`; $('hpi').style.transform = `scaleX(${Math.max(0, me.hp) / 100})`; $('spd').firstChild.data = Math.round(me.v * 2.6);
   riders.forEach((r, i) => $('line').children[5 - i].style.left = cl(r.d / C.len, 0, 1) * 100 + '%');
   $('ammo').textContent = me.ammo ? me.ammo + (me.ammo > 1 ? ' cans' : ' can') : ''; hints();
-  let tip = ''; if (save.races < 1 && mode === 'race') for (const [t, s] of TIPS) if (raceT > t && raceT < t + 5) tip = s; if (mode === 'wait') tip = 'Waiting for everyone to load'; $('tip').hidden = !tip; if (tip) $('tip').textContent = tip;
+  let tip = ''; if ((save.races < 1 || C.board && !Object.keys(save.snow.best).length) && mode === 'race') for (const [t, s] of C.board ? SNOW_TIPS : TIPS) if (raceT > t && raceT < t + 5) tip = s; if (mode === 'wait') tip = 'Waiting for everyone to load'; $('tip').hidden = !tip; if (tip) $('tip').textContent = tip;
 }
 const drawLine = () => $('line').innerHTML = [...CAST].reverse().map((c, i) => `<i class="${riders[5 - i] === me ? 'me' : ''}" style="background:#${c[1].toString(16).padStart(6, '0')}"></i>`).join('');
 
@@ -323,12 +333,14 @@ const drawLine = () => $('line').innerHTML = [...CAST].reverse().map((c, i) => `
 const show = id => ['menu', 'setup', 'garage', 'stunts', 'tour', 'pause', 'result', 'friends', 'lobby'].forEach(s => $(s).hidden = s !== id);
 function menu() {
   mode = 'menu'; Snd.music(false); $('hud').hidden = true; show('menu'); $('load').textContent = `Eight rounds, one world title. $${save.cash} in the bank`; $('foot').hidden = false; $('bSnd').textContent = save.sound ? 'Sound on' : 'Sound off'; $('bGfx').textContent = 'Graphics: ' + ['Auto', 'Low', 'Medium', 'High'][save.gfx]; riders.forEach(r => r.M.root.visible = true);
-  $('courses').innerHTML = COURSES.map((c, i) => `<button data-i="${i}" id="course${i}" aria-pressed="${i === save.course}" ${i < save.open ? '' : 'disabled'}><b>${i + 1}</b><span>${c.name}</span><small>${i >= save.open ? 'Top 3 in round ' + i : (save.best[i] ? ord(save.best[i]) + ', ' : '') + c.place.split('.')[0]}</small></button>`).join('');
+  $('sp').innerHTML = ['Bike', 'Snowboard'].map((n, i) => `<button id="sp${i}" data-i="${i}" aria-pressed="${i === save.sport}">${n}</button>`).join('');
+  $('courses').innerHTML = COURSES.map((c, i) => `<button data-i="${i}" id="course${i}" aria-pressed="${i === save.course}" ${i < save.open ? '' : 'disabled'}><b>${i + 1}</b><span>${c.name}</span><small>${i >= save.open ? 'Top 3 in round ' + i : (record().best[i] ? ord(record().best[i]) + ', ' : '') + c.place.split('.')[0]}</small></button>`).join('');
 }
 $('courses').onclick = e => { const b = e.target.closest('button'); if (!b || b.disabled || +b.dataset.i === save.course) return; save.course = +b.dataset.i; Object.assign(save, { weather: COURSES[save.course].weather, time: COURSES[save.course].time }); store(); prep(); menu(); };
+$('sp').onclick = e => { const b = e.target.closest('button'); if (!b || +b.dataset.i === save.sport) return; save.sport = +b.dataset.i; store(); prep(); menu(); };
 function setup() {
-  mode = 'setup'; show('setup'); const B = BIKES[save.bike]; $('bn').textContent = B.name; $('ba').textContent = B.about; $('cn').textContent = 'Round ' + (save.course + 1) + ': ' + C.name; $('cp').textContent = C.place; $('ca').textContent = C.about; $('cd').innerHTML = COURSES.map((_, i) => `<i class="${i < C.diff ? 'on' : ''}"></i>`).join('');
-  $('bikes').innerHTML = BIKES.map((b, i) => `<button id="bike${i}" data-i="${i}" aria-pressed="${i === save.bike}" aria-label="${b.name}" style="--a:#${b.a.toString(16).padStart(6, '0')};--b:#${b.b.toString(16).padStart(6, '0')}"><i></i></button>`).join('');
+  mode = 'setup'; show('setup'); const B = kit(save.sport)[save.bike]; $('bn').textContent = B.name; $('ba').textContent = B.about; $('cn').textContent = 'Round ' + (save.course + 1) + ': ' + C.name; $('cp').textContent = C.place; $('ca').textContent = C.about; $('cd').innerHTML = COURSES.map((_, i) => `<i class="${i < C.diff ? 'on' : ''}"></i>`).join('');
+  $('bikes').innerHTML = kit(save.sport).map((b, i) => `<button id="bike${i}" data-i="${i}" aria-pressed="${i === save.bike}" aria-label="${b.name}" style="--a:#${b.a.toString(16).padStart(6, '0')};--b:#${b.b.toString(16).padStart(6, '0')}"><i></i></button>`).join('');
   $('bs').innerHTML = ['Speed', 'Start', 'Steering', 'Hop', 'Tough'].map((n, i) => `<span>${n}</span><div class="pips">${[0, 1, 2, 3, 4].map(k => `<i class="${k < B.s[i] ? 'on' : ''}"></i>`).join('')}</div>`).join('');
   const seg = (id, L, v) => $(id).innerHTML = L.map((n, i) => `<button id="${id}${i}" data-i="${i}" aria-pressed="${i === v}">${n}</button>`).join('');
   seg('wx', WEATHER.map((w, i) => i === 2 && C.soft === 'snow' ? 'Snowfall' : w.name), save.weather); seg('tm', TIMES.map(t => t.name), save.time);
@@ -342,26 +354,26 @@ function start() {
 }
 function wide() { if (!phone || !document.documentElement.requestFullscreen) return; try { document.documentElement.requestFullscreen().then(() => screen.orientation.lock('landscape')).catch(() => {}); } catch (e) {} }
 const PTS = [25, 18, 15, 12, 10, 8];
-function standings() { const t = CAST.map((c, i) => ({ id: i, name: c[0], p: 0 })); for (const k in save.tour) save.tour[k].forEach((id, i) => t[id].p += PTS[i] * (+k === COURSES.length - 1 ? 2 : 1)); return t.sort((a, b) => b.p - a.p || a.id - b.id); }
+function standings() { const t = CAST.map((c, i) => ({ id: i, name: c[0], p: 0 })); const R1 = record(); for (const k in R1.tour) R1.tour[k].forEach((id, i) => t[id].p += PTS[i] * (+k === COURSES.length - 1 ? 2 : 1)); return t.sort((a, b) => b.p - a.p || a.id - b.id); }
 function finish() {
   if (Net.racing || after) return finishNet();
-  mode = 'done'; const L = ranked(), p = L.indexOf(me) + 1, k = save.course, last = k === COURSES.length - 1, prize = Math.round([500, 350, 220, 120, 60, 30][p - 1] * (1 + k * .25)); save.cash += earned + prize; save.races++; if (p <= (save.best[k] || 9)) save.tour[k] = L.map(r => r.id); save.best[k] = Math.min(save.best[k] || 9, p);
+  mode = 'done'; const L = ranked(), p = L.indexOf(me) + 1, k = save.course, last = k === COURSES.length - 1, prize = Math.round([500, 350, 220, 120, 60, 30][p - 1] * (1 + k * .25)); save.cash += earned + prize; save.races++; const R1 = record(); if (p <= (R1.best[k] || 9)) R1.tour[k] = L.map(r => r.id); R1.best[k] = Math.min(R1.best[k] || 9, p);
   const opened = p <= 3 && save.open === k + 1 && save.open < COURSES.length; if (opened) save.open++; store(); const champ = last && standings()[0].id === 0;
   $('rh').textContent = champ ? 'World champion!' : p === 1 ? 'You won' : 'You came ' + ord(p); $('rl').innerHTML = L.map((r, i) => `<li class="${r === me ? 'me' : ''}"><span>${i + 1}</span><span>${r.name}</span><span>${r.done ? clock(r.done) : 'Still riding'}</span></li>`).join('');
   $('rd').innerHTML = [['Tour points', PTS[p - 1] * (last ? 2 : 1)], ['Prize for ' + ord(p), '$' + prize], ['Coins, stunts and knockouts', '$' + earned], ['Stunts landed', stats.stunts], ['Best jump', '$' + stats.best], ['Knockouts', stats.ko], ['Crashes', stats.crash], ...(opened ? [['Unlocked', COURSES[save.open - 1].name]] : last ? [['Tour position', ord(standings().findIndex(t => !t.id) + 1)]] : [])].map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('');
   $('hud').hidden = true; show('result'); Snd.music(false);
 }
 function tour() {
-  show('tour'); const T = standings(); $('tl2').innerHTML = T.map((r, i) => `<li class="${r.id ? '' : 'me'}"><span>${i + 1}</span><span>${r.name}</span><span>${r.p}</span></li>`).join('');
-  $('td').innerHTML = COURSES.map((c, i) => `<dt>${i + 1}. ${c.name}</dt><dd>${save.tour[i] ? ord(save.tour[i].indexOf(0) + 1) : 'Not raced'}</dd>`).join('') + '<dt>The final counts double</dt><dd></dd>';
+  show('tour'); $('th').textContent = save.sport ? 'Snowboard tour standings' : 'World tour standings'; const T = standings(); $('tl2').innerHTML = T.map((r, i) => `<li class="${r.id ? '' : 'me'}"><span>${i + 1}</span><span>${r.name}</span><span>${r.p}</span></li>`).join('');
+  $('td').innerHTML = COURSES.map((c, i) => `<dt>${i + 1}. ${c.name}</dt><dd>${record().tour[i] ? ord(record().tour[i].indexOf(0) + 1) : 'Not raced'}</dd>`).join('') + '<dt>The final counts double</dt><dd></dd>';
 }
 function stuntList() {
   show('stunts'); $('bHint').textContent = save.hints ? 'In-race hints: on' : 'In-race hints: off';
-  $('fam').innerHTML = Object.entries(STUNTS).map(([k, F]) => `<div><h3>${sym(k[0])}${sym(k[1])}${F.family}</h3>${[['No stick', F.n], ['Up', F.u], ['Down', F.d], ['Left, right', F.s]].map(([n, T]) => `<div><i>${n}</i><span>${T.name}</span><b>$${T.pts}</b></div>`).join('')}</div>`).join('');
+  $('fam').innerHTML = Object.entries(TRICKS).map(([k, F]) => `<div><h3>${sym(k[0])}${sym(k[1])}${F.family}</h3>${[['No stick', F.n], ['Up', F.u], ['Down', F.d], ['Left, right', F.s]].map(([n, T]) => `<div><i>${n}</i><span>${T.name}</span><b>$${T.pts}</b></div>`).join('')}</div>`).join('');
 }
 function garage() {
   show('garage'); $('bank').textContent = '$' + save.cash;
-  $('ups').innerHTML = UPS.map(([k, n, s]) => { const l = save.up[k], c = price(l); return `<div class="up"><div><b>${n}</b><span>${s}</span><div class="pips">${[0, 1, 2, 3, 4].map(i => `<i class="${i < l ? 'on' : ''}"></i>`).join('')}</div></div><button id="up-${k}" data-k="${k}" ${l > 4 || save.cash < c ? 'disabled' : ''}>${l > 4 ? 'Maxed' : '$' + c}</button></div>`; }).join('');
+  $('ups').innerHTML = UPS.map(([k, n, s], i) => { if (save.sport) [n, s] = SNOW_UPS[i]; const l = save.up[k], c = price(l); return `<div class="up"><div><b>${n}</b><span>${s}</span><div class="pips">${[0, 1, 2, 3, 4].map(i => `<i class="${i < l ? 'on' : ''}"></i>`).join('')}</div></div><button id="up-${k}" data-k="${k}" ${l > 4 || save.cash < c ? 'disabled' : ''}>${l > 4 ? 'Maxed' : '$' + c}</button></div>`; }).join('');
 }
 $('ups').onclick = e => { const k = e.target.dataset.k; if (!k || e.target.disabled) return; const c = price(save.up[k]); if (save.up[k] < 5 && save.cash >= c) { save.cash -= c; save.up[k]++; store(); Snd.init(); Snd.play('pick'); garage(); } };
 let was = '';
@@ -377,21 +389,23 @@ const busy = (on, t) => { $('bMake').disabled = $('bJoin').disabled = on; $('fm'
 function friends(msg) { mode = 'menu'; $('hud').hidden = true; show('friends'); $('nm').value = save.name; busy(false, msg); }
 function keepName() { save.name = Net.name($('nm').value); if (save.name === 'Rider' && !/rider/i.test($('nm').value)) save.name = ''; store(); return save.name || 'Rider'; }
 let tryN = 0;
-async function connect(f, t) { const n = ++tryN; Snd.init(); busy(true, t); try { await f(); if (n !== tryN) return Net.leave(); own = own || { course: save.course, weather: save.weather, time: save.time }; busy(false); lobby(); } catch (e) { if (n !== tryN) return; Net.leave(); busy(false, Net.why(e)); } }
+async function connect(f, t) { const n = ++tryN; Snd.init(); busy(true, t); try { await f(); if (n !== tryN) return Net.leave(); keepOwn(); busy(false); lobby(); } catch (e) { if (n !== tryN) return; Net.leave(); busy(false, Net.why(e)); } }
 $('bFri').onclick = () => friends(); $('bBack4').onclick = () => { tryN++; if (!Net.room) Net.leave(); keepName(); menu(); };
-$('bMake').onclick = () => { const n = keepName(); connect(async () => { await Net.create(n, save.bike); Net.setPick({ course: save.course, weather: save.weather, time: save.time }); }, 'Making a room…'); };
+$('bMake').onclick = () => { const n = keepName(); connect(async () => { await Net.create(n, save.bike); Net.setPick({ course: save.course, weather: save.weather, time: save.time, sport: save.sport }); }, 'Making a room…'); };
 $('bJoin').onclick = () => { const n = keepName(); connect(() => Net.join($('cde').value, n, save.bike), 'Finding the room…'); };
 $('cde').oninput = () => { const v = Net.cleanCode($('cde').value); if (v !== $('cde').value) $('cde').value = v; }; $('cde').onkeydown = e => { if (e.key === 'Enter') $('bJoin').click(); };
 function lobby() {
   mode = 'menu'; $('hud').hidden = true; Snd.music(false); show('lobby'); const P = Net.pick, H = Net.host, c = COURSES[P.course]; $('rc').textContent = Net.code;
-  $('who').replaceChildren(...Array.from({ length: 6 }, (_, i) => { const m = Net.members[i], li = document.createElement('li'); if (m && m.id === Net.me) li.className = 'me'; if (!m) li.style.opacity = .55; for (const t of [i + 1, m ? m.name + (m.id === Net.me ? ' (you)' : '') : 'Computer rider', m ? m.busy ? 'Racing' : BIKES[m.bike].name : '']) { const s = document.createElement('span'); s.textContent = t; li.append(s); } return li; }));
-  $('lb').innerHTML = BIKES.map((b, i) => `<button id="lb${i}" data-i="${i}" aria-pressed="${i === save.bike}" aria-label="${b.name}" style="--a:#${b.a.toString(16).padStart(6, '0')};--b:#${b.b.toString(16).padStart(6, '0')}"></button>`).join('');
+  $('who').replaceChildren(...Array.from({ length: 6 }, (_, i) => { const m = Net.members[i], li = document.createElement('li'); if (m && m.id === Net.me) li.className = 'me'; if (!m) li.style.opacity = .55; for (const t of [i + 1, m ? m.name + (m.id === Net.me ? ' (you)' : '') : 'Computer rider', m ? m.busy ? 'Racing' : kit(Net.pick.sport)[m.bike].name : '']) { const s = document.createElement('span'); s.textContent = t; li.append(s); } return li; }));
+  $('ls').innerHTML = ['Bike', 'Snowboard'].map((n, i) => `<button id="ls${i}" data-i="${i}" aria-pressed="${i === P.sport}" ${H ? '' : 'disabled'}>${n}</button>`).join('');
+  $('lb').innerHTML = kit(P.sport).map((b, i) => `<button id="lb${i}" data-i="${i}" aria-pressed="${i === save.bike}" aria-label="${b.name}" style="--a:#${b.a.toString(16).padStart(6, '0')};--b:#${b.b.toString(16).padStart(6, '0')}"></button>`).join('');
   $('lc').textContent = (P.course + 1) + '. ' + c.name; $('lp').textContent = c.place.split('.')[0]; for (const b of ['lcp', 'lcn']) $(b).hidden = !H;
-  const seg = (id, L, v) => $(id).innerHTML = L.map((n, i) => `<button id="${id}${i}" data-i="${i}" aria-pressed="${i === v}" ${H ? '' : 'disabled'}>${n}</button>`).join(''); seg('lw', WEATHER.map((w, i) => i === 2 && c.soft === 'snow' ? 'Snowfall' : w.name), P.weather); seg('lt', TIMES.map(t => t.name), P.time);
+  const seg = (id, L, v) => $(id).innerHTML = L.map((n, i) => `<button id="${id}${i}" data-i="${i}" aria-pressed="${i === v}" ${H ? '' : 'disabled'}>${n}</button>`).join(''); seg('lw', WEATHER.map((w, i) => i === 2 && (P.sport || c.soft === 'snow') ? 'Snowfall' : w.name), P.weather); seg('lt', TIMES.map(t => t.name), P.time);
   const wait = Net.members.some(m => m.busy); $('bLgo').hidden = !H; $('bLgo').disabled = wait; $('lm').textContent = H ? wait ? 'Waiting for riders to come back' : Net.members.length < 2 ? 'Send your friends the code or link' : '' : wait ? 'A race is on. You\'re in the next one' : 'Waiting for ' + (Net.members[0] ? Net.members[0].name : 'the host') + ' to start';
 }
 $('lb').onclick = e => { const b = e.target.closest('button'); if (!b) return; save.bike = +b.dataset.i; store(); Net.setBike(save.bike); lobby(); };
 const pickMap = n => { const i = (Net.pick.course + n + COURSES.length) % COURSES.length; Net.setPick({ course: i, weather: COURSES[i].weather, time: COURSES[i].time }); }; $('lcp').onclick = () => pickMap(-1); $('lcn').onclick = () => pickMap(1);
+$('ls').onclick = e => { const b = e.target.closest('button'); if (b) Net.setPick({ sport: +b.dataset.i }); };
 $('lw').onclick = e => { const b = e.target.closest('button'); if (b) Net.setPick({ weather: +b.dataset.i }); }; $('lt').onclick = e => { const b = e.target.closest('button'); if (b) Net.setPick({ time: +b.dataset.i }); };
 $('bLgo').onclick = () => { if (Net.host && !Net.racing) { $('bLgo').disabled = true; $('lm').textContent = 'Loading the mountain…'; Net.start(i => ({ name: CAST[i][0], bike: i - 1, human: false })); } };
 $('bLx').onclick = () => { leaveRoom(); prep(); menu(); };
@@ -457,7 +471,7 @@ function tick(real) {
     if (count <= 0) { mode = 'race'; pop('Go!'); Snd.play('go'); riders.forEach(r => r.v = 8); } else if (a !== b && a <= 3) { pop(String(a)); Snd.play('beep'); }
   } else if (mode === 'race' || Net.racing && mode === 'done') { acc += dt; while (acc >= DT && (mode === 'race' || mode === 'done')) { step(DT); acc -= DT; } Snd.ride(me.v, me.ground && me.crash <= 0); }
   else time += real; U.uTime.value = time;
-  poseRider.d = me.d; for (const r of riders) { poseRider(r.M, r, mode === 'done' && !Net.racing ? 0 : dt, time); r.M.man.visible = mode !== 'setup'; if (mode === 'setup') r.M.root.visible = r === me; }
+  poseRider.d = me.d; for (const r of riders) { (r.M.board ? poseBoarder : poseRider)(r.M, r, mode === 'done' && !Net.racing ? 0 : dt, time); r.M.man.visible = mode !== 'setup'; if (mode === 'setup') { r.M.root.visible = r === me; if (r.M.board) { r.M.bike.position.set(0, -.08, 0); r.M.bike.rotation.set(1.5, 0, .12); } } }
   for (const g of goats) { const w = wid(g.d) + 1.5; if (mode !== 'race') { g.x = cx(g.d) + Math.sin(raceT * .55 + g.ph) * w; g.y = ground(g.x, g.d); } if (g.kind === 'boulder') { g.m.position.set(g.x, g.y + .9, -g.d); g.m.rotation.z = -g.x * .8; continue; } g.m.position.set(g.x, g.y + Math.abs(Math.sin(time * 7)) * .12, -g.d); g.m.rotation.y = Math.cos(raceT * .55 + g.ph) > 0 ? -1.57 : 1.57; }
   for (const p of R.picks) { if (p.d < me.d - 8) continue; if (p.d > me.d + 110) break; if (p.on) setPick(picksIM[p.kind], p, time * 2.6 + p.d); }
   stream(me.d); camera(dt || real); Fx.update(dt, cam, ground); if (!$('hud').hidden) hud(real); tags(); if (mode === 'done' && Net.racing && (listT -= real) < 0) { listT = .5; netList(); }
@@ -475,5 +489,5 @@ function frame(now) {
 Snd.toggle(save.sound); if (save.course >= save.open) save.course = 0;
 setTimeout(() => { prep(); menu(); invited(); requestAnimationFrame(t => { last = t; frame(t); }); }, 30);
 // test hook: run a race without waiting for real time
-window.GG = { sim(sec) { for (let i = 0; i < sec * 60; i++) tick(DT); }, get s() { return { mode, raceT, me, riders, stats, earned, C, R }; }, auto(v) { demo = v; }, run(sec) { for (let i = 0; i < sec * 60; i++) tick(DT); render(); }, render, relight, Post, scene, cam, setLevel(i) { lvl = i; quality(); }, stunt(T, s = 1) { stunt(me, T, s); }, airLeft, standings, inp, save, ren };
+window.GG = { sim(sec, dt = DT) { for (let i = Math.round(sec / dt); i > 0; i--) tick(dt); }, get s() { return { mode, raceT, me, riders, stats, earned, C, R }; }, auto(v) { demo = v; }, run(sec) { for (let i = 0; i < sec * 60; i++) tick(DT); render(); }, render, relight, Post, scene, cam, setLevel(i) { lvl = i; quality(); }, stunt(T, s = 1) { stunt(me, T, s); }, airLeft, standings, inp, save, ren };
 }

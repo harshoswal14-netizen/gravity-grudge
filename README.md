@@ -12,3 +12,9 @@ A 3D downhill mountain bike championship for phones and desktop browsers: eight 
 `game/net.js` connects up to six phones directly to each other (WebRTC, through PeerJS and its free matchmaking service). There is no game server and no relay, so two phones on strict mobile networks may not be able to connect. Raise `VERSION` in that file whenever the messages between phones change.
 
 `node tools/test_friends.js` races three browser pages in a real room. `node tools/test_friends.js host` tests the host's phone dying mid-race.
+
+## Snowboarding
+
+`game/board.js` holds the boards, their stunts, the rider's pose and the winter version of each map (`winter()`). It uses the same race rules as the bikes; anything that differs checks `C.board`.
+
+`node tools/test_tracks.js board 0 3` races maps 1 to 4 to the finish (also `bike`). On a copy of the project, `node tools/test_app.js button` checks the in-app update button.

@@ -1,6 +1,6 @@
-// Usage: test_app.js [screenshot.jpg | update | https://live-address/]
+// Usage: test_app.js [screenshot.jpg | update | button | https://live-address/]
 // Installs the offline worker in a throwaway browser, stops the server, and checks the game still runs.
-const UPDATE = process.argv[2] === 'update', LIVE = /^https:/.test(process.argv[2] || '') ? process.argv[2] : '', PORT = UPDATE ? '8126' : '8125', DBG = UPDATE ? '9334' : '9333';
+const BTN = process.argv[2] === 'button', UPDATE = BTN || process.argv[2] === 'update', LIVE = /^https:/.test(process.argv[2] || '') ? process.argv[2] : '', PORT = UPDATE ? '8126' : '8125', DBG = UPDATE ? '9334' : '9333';
 const { spawn } = require('child_process'), fs = require('fs'), os = require('os'), p = require('path');
 const exe = ['C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe'].find(f => fs.existsSync(f));
 const dir = fs.mkdtempSync(p.join(os.tmpdir(), 'gg-app-')), wait = ms => new Promise(r => setTimeout(r, ms)), URL_ = LIVE || 'http://localhost:' + PORT + '/?app';
@@ -24,6 +24,7 @@ setTimeout(() => { console.log('TIMEOUT'); end(1); }, 55000);
     const G = p.join(__dirname, '..', 'game', 'game.js'); fs.appendFileSync(G, '\nwindow.NEXT = 1;\n'); require('./release.js');
     await send('Page.navigate', { url: URL_ }); await ready(); console.log('same session still old', await ev('return !window.NEXT'));
     console.log('new worker', await ev("const r=await navigator.serviceWorker.getRegistration();for(let i=0;i<60&&!r.waiting;i++)await new Promise(r=>setTimeout(r,300));return r.waiting?'downloaded':'missing'"));
+    if (BTN) { await wait(300); console.log('button shown', await ev('return !bUp.hidden')); await ev('bUp.click()'); await wait(1500); await ready(); console.log('after tapping it: new version', await ev('return !!window.NEXT'), 'button gone', await ev('return bUp.hidden'), 'caches', await ev('return (await caches.keys()).join()'), 'errors', JSON.stringify(log)); return end(0); }
     await send('Page.navigate', { url: 'about:blank' }); await wait(2500); await send('Page.navigate', { url: URL_ }); await ready();
     console.log('after reopening: new version', await ev('return !!window.NEXT'), 'caches', await ev('return (await caches.keys()).join()')); return end(0);
   }

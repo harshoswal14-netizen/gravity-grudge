@@ -35,6 +35,7 @@ const Snd = (() => {
     hit: t => { hiss(t, .1, .5, 'lowpass', 1400); tone(t, 190, 55, .13, .5); }, swing: t => hiss(t, .12, .14, 'bandpass', 1300),
     crash: t => { hiss(t, .5, .6, 'lowpass', 900); tone(t, 150, 32, .4, .5, 'sawtooth'); for (let i = 0; i < 4; i++) tone(t + .09 * i, 700 + 210 * i, 380, .1, .08, 'square'); },
     trick: t => [523, 659, 784, 1046].forEach((f, i) => tone(t + i * .06, f, f, .15, .12, 'square')),
+    grind: t => { hiss(t, .13, .16, 'bandpass', 3400); tone(t, 880, 840, .1, .025, 'sawtooth'); },
     beep: t => tone(t, 440, 440, .16, .25, 'square'), go: t => tone(t, 880, 880, .45, .25, 'square'), boost: t => { hiss(t, .5, .25, 'bandpass', 900); tone(t, 150, 420, .4, .14, 'sawtooth'); }
   };
   return {
