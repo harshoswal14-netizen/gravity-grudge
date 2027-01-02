@@ -8,7 +8,7 @@ const DT = 1 / 60;
 // ---- saved progress -----------------------------------------------------
 const UPS = [['speed', 'Drivetrain', 'Higher top speed'], ['accel', 'Legs', 'Faster out of crashes'], ['grip', 'Tyres', 'Sharper steering, less drag off trail'], ['power', 'Fists', 'Hits do more damage']];
 const SNOW_UPS = [['Wax', 'Higher top speed'], ['Legs', 'Faster out of crashes'], ['Edges', 'Sharper carving, less drag in powder'], ['Fists', 'Hits do more damage']];
-const save = { cash: 0, open: 1, up: { speed: 0, accel: 0, grip: 0, power: 0 }, best: {}, sound: true, course: 0, races: 0, bike: 0, weather: 0, time: 0, gfx: 0, tour: {}, hints: true, name: '', sport: 0, mode: 0, battle: {}, ghost: true, daily: { n: 0, done: [0, 0, 0], streak: 0, last: 0 }, snow: { best: {}, tour: {} } };
+const save = { cash: 0, open: 1, up: { speed: 0, accel: 0, grip: 0, power: 0 }, best: {}, sound: true, course: 0, races: 0, bike: 0, weather: 0, time: 0, gfx: 0, tour: {}, hints: true, name: '', sport: 0, mode: 0, battle: {}, rivals: {}, ghost: true, daily: { n: 0, done: [0, 0, 0], streak: 0, last: 0 }, snow: { best: {}, tour: {} } };
 const record = () => save.sport ? save.snow : save;        // each sport has its own results; unlocked maps are shared
 try { const s = JSON.parse(localStorage.getItem('gravity-grudge-v1')); if (s) Object.assign(save, s, { snow: { ...save.snow, ...s.snow }, up: { ...save.up, ...s.up } }); } catch (e) {}
 let own = null;               // your own map, weather and time, kept aside while a friend's room decides them
@@ -77,12 +77,37 @@ function stream(d, all) {
 }
 function lineUp() {
   const N = Net.racing, mine = N ? Net.slot : 0; riders.forEach(r => scene.remove(r.M.root)); riders = CAST.map((c, i) => {
-    const q = N && Net.roster[i], K = kit(save.sport), B = q ? K[q.bike] : i ? K[i - 1] : K[save.bike], M = (save.sport ? makeBoarder : makeRider)(c[1], B, c[3], i ? c[2] : null); scene.add(M.root); const slot = i ? i - 1 + (i > 2 ? 1 : 0) : 2, d = 4 - (slot % 2) * 1.8, x = cx(d) + (slot - 2.5) * 2.5;
-    return { id: i, B, name: i === mine ? 'You' : q ? q.name : c[0], human: q ? q.human : !i, ai: q ? !q.human && Net.host : i > 0, net: N && i !== mine && (q.human || !Net.host), tx: x, td: d, ty: y0(x, d), age: 0, sn: 0, M, x, d, y: surface(x, d), v: 0, vy: 0, yaw: 0, steer: 0, pitch: 0, ground: true, airT: 0, hp: 100, en: 45, crash: 0, crashDur: 1.8, safe: 0, punchT: 0, cool: 0, ammo: 0, trick: null, pts: 0, combo: 0, score: 0, flow: 1, cut: 0, seen: {}, lane: (Math.random() - .5) * 1.2, laneT: 0, useAlt: false, skill: C.skill * (1.035 - .018 * i), done: 0, stagger: 0, slip: 0 };
+    const q = N && Net.roster[i], K = kit(save.sport), B = q ? K[q.bike] : i ? K[i - 1] : K[save.bike], M = (save.sport ? makeBoarder : makeRider)(c[1], B, c[3], i ? c[2] : null); if (i && !(q && q.human)) M.body.scale.set(RIVALS[i].size, 1, (1 + RIVALS[i].size) / 2); scene.add(M.root); const slot = i ? i - 1 + (i > 2 ? 1 : 0) : 2, d = 4 - (slot % 2) * 1.8, x = cx(d) + (slot - 2.5) * 2.5;
+    return { id: i, B, name: i === mine ? 'You' : q ? q.name : c[0], human: q ? q.human : !i, ai: q ? !q.human && Net.host : i > 0, net: N && i !== mine && (q.human || !Net.host), tx: x, td: d, ty: y0(x, d), age: 0, sn: 0, M, x, d, y: surface(x, d), v: 0, vy: 0, yaw: 0, steer: 0, pitch: 0, ground: true, airT: 0, hp: 100, en: 45, crash: 0, crashDur: 1.8, safe: 0, punchT: 0, cool: 0, ammo: i && !(q && q.human) && RIVALS[i].cans || 0, trick: null, pts: 0, combo: 0, score: 0, flow: 1, cut: 0, seen: {}, lane: (Math.random() - .5) * 1.2, laneT: 0, useAlt: false, skill: C.skill * (i ? RIVALS[i].skill : 1.035), done: 0, stagger: 0, slip: 0 };
   });
   me = riders[mine]; drawLine(); drawTags();
 }
 const y0 = (x, d) => surface(x, d);
+
+// ---- rivals ---------------------------------------------------------------
+// Computer riders keep their character in every race. Grudges belong to this player, so they only count away from friends' rooms.
+const who = r => r.id && !r.human && !r.left && RIVALS[r.id] || PLAIN, past = id => save.rivals[id] || (save.rivals[id] = { won: 0, lost: 0, ko: 0, kod: 0, g: 0 }), grudge = id => (save.rivals[id] || {}).g || 0;
+const remember = (r, k) => { if (!Net.racing && !after) past(r.id)[k]++; }, provoke = r => { if (!Net.racing && !after) past(r.id).g = Math.min(3, grudge(r.id) + 1); }, calmDown = r => { if (!Net.racing && !after) past(r.id).g = Math.max(0, grudge(r.id) - 1); };
+let avenge = null, quiet = 0, sayT = 0, ahead = {};
+// weight 2 = worth interrupting for
+function talk(r, what, weight = 1) {
+  const W = who(r), now = performance.now(); if (W === PLAIN || mode !== 'race' && mode !== 'count' || now < quiet - (weight > 1 ? 4500 : 0) || Math.abs(r.d - me.d) > 70) return; const L = W.say[what], k = Math.floor(Math.random() * L.length);
+  quiet = now + 7000; sayT = now + 2600; const e = $('say'); e.style.setProperty('--c', '#' + CAST[r.id][1].toString(16).padStart(6, '0')); e.children[0].textContent = W.name + ':'; e.children[1].textContent = L[k]; Snd.voice(W.pitch);
+}
+function chatter() {
+  const now = performance.now(), live = (mode === 'race' || mode === 'count') && now < sayT; $('say').hidden = !live || !$('tip').hidden; if (mode !== 'race' || raceT < 5 || me.done) return;
+  for (const r of riders) { if (who(r) === PLAIN) continue; const gap = r.d - me.d, was = ahead[r.id]; if (Math.abs(gap) < 2) continue; ahead[r.id] = gap > 0; if (was !== undefined && was !== gap > 0 && Math.abs(gap) < 12 && me.crash <= 0 && r.crash <= 0) talk(r, gap > 0 ? 'pass' : 'passed'); }
+}
+function opening() {                // whoever holds the biggest grudge speaks first
+  avenge = null; quiet = 0; ahead = {}; $('say').hidden = true; const L = riders.filter(r => who(r) !== PLAIN); if (!L.length) return; const top = L.reduce((a, b) => grudge(b.id) > grudge(a.id) ? b : a), mad = !Net.racing && grudge(top.id) > 0; talk(mad ? top : L[Math.floor(Math.random() * L.length)], mad ? 'mad' : 'start', 2); sayT += 1400;
+}
+function settle() {                 // after a race away from friends: update the history and pick a closing line
+  const L = ranked(), p = L.indexOf(me); L.forEach((r, i) => { if (who(r) === PLAIN) return; remember(r, i > p ? 'won' : 'lost'); if (i < p && grudge(r.id)) calmDown(r); });
+  const r = p ? L[0] : L.slice(1).reduce((a, b) => grudge(b.id) > grudge(a.id) ? b : a), W = who(r), S = W.say && W.say[p ? 'win' : 'lose']; $('rq').textContent = S ? W.name + ': \u201c' + S[Math.floor(Math.random() * S.length)] + '\u201d' : ''; $('say').hidden = true;
+}
+function rivalScreen() {
+  show('rivals'); $('rvl').innerHTML = Object.entries(RIVALS).map(([id, W]) => { const h = save.rivals[id] || { won: 0, lost: 0, ko: 0, kod: 0, g: 0 }; return `<div class="rv" style="--c:#${CAST[id][1].toString(16).padStart(6, '0')}"><div><b>${W.name}</b>${W.style}</div><div>${W.about}<br>${h.won + h.lost ? `You finished ahead ${h.won} of ${h.won + h.lost}. Knockouts: you ${h.ko}, ${W.name} ${h.kod}` : 'You haven\'t raced yet'}</div><div>${MOOD[h.g]}<div class="pips">${[1, 2, 3].map(k => `<i class="${k <= h.g ? 'on' : ''}"></i>`).join('')}</div></div></div>`; }).join('');
+}
 
 // ---- trick battle ---------------------------------------------------------
 // Ninety seconds, most points wins. Points = stunts x stunts in that jump x flow. Flow grows with every clean landing and a crash
@@ -109,10 +134,11 @@ function wipe(r, why, by) {
   if (r.crash > 0 || r.safe > 0) return;
   r.crash = r.crashDur; r.trick = null; r.pts = r.cut = 0; r.combo = 0; r.flow = 1; r.boost = false; puff(r.x, r.y + .4, r.d, 14, C.dirt, 3, 1, .4); chip(r.x, r.y + .3, r.d, 9, C.rock, 5);
   if (r === me && !(r.done && battle())) { pop(why); Snd.play('crash'); shake = 1; stats.crash++; }
+  if (r === me && by) { avenge = by; if (who(by) !== PLAIN) { remember(by, 'kod'); calmDown(by); talk(by, 'ko', 2); } } else if (!by && r !== me) talk(r, 'crash');
   if (by && !by.net) award(by, KO); if (by && by.net) Net.event({ k: 'ko', to: by.id, by: r.id }); if (by === me) scored(r);
 }
 function scored(r) {
-  { me.en = Math.min(100, me.en + 40); gain(100); stats.ko++; pop('Knockout!', r.name + ' is down. ' + (battle() ? '+' + KO + ' points' : '+$100')); Snd.play('crash'); if (!Net.racing && warpT <= 0) slow = .35; }
+  { me.en = Math.min(100, me.en + 40); gain(100); stats.ko++; const pay = avenge === r; if (pay) { avenge = null; gain(150); } if (who(r) !== PLAIN) { remember(r, 'ko'); provoke(r); talk(r, 'down', 2); } pop(pay ? 'Payback!' : 'Knockout!', r.name + ' is down. ' + (battle() ? '+' + KO + ' points' : pay ? '+$250' : '+$100')); Snd.play('crash'); if (!Net.racing && warpT <= 0) slow = .35; }
 }
 function recover(r) {
   const useAlt = Math.abs(alt(r.d)) > 12 && Math.abs(r.x - cx(r.d) - alt(r.d)) < Math.abs(r.x - cx(r.d)), f = d => cx(d) + (useAlt ? alt(d) : 0);
@@ -141,12 +167,12 @@ function hit(r) {
   if (!best && r.ammo > 0) return toss(r);
   r.punchT = .34; r.cool = .42; r.punchSide = best ? (best.x > r.x ? 1 : -1) : (r.steer < 0 ? -1 : 1);
   if (r === me) Snd.play('swing');
-  if (best) hurt(best, r, 34 * (r === me ? 1 + boosts().power * .16 : .62), Math.sign(best.x - r.x) || 1);
+  if (best) hurt(best, r, 34 * (r === me ? 1 + boosts().power * .16 : .62 * who(r).power), Math.sign(best.x - r.x) || 1);
 }
 function hurt(o, by, dmg, dir) {
   if (o.safe > 0 || battle() && (o.done || by.done)) return;
   if (o.net) { Net.event({ k: 'hurt', to: o.id, by: by.id, dmg, dir }); puff(o.x, o.y + 1.2, o.d, 5, 0xfff6e6, 2.5, .25, .5); if (by === me) { Snd.play('hit'); shake = Math.max(shake, .45); me.en = Math.min(100, me.en + 12); } return; }
-  if (twist() === 4) dmg *= 4; o.hp -= dmg * (o === me ? 1 - (me.B.s[4] - 3) * .1 : 1); o.stagger = .45; o.yaw += dir * .22; o.v *= .9; puff(o.x, o.y + 1.2, o.d, 5, 0xfff6e6, 2.5, .25, .5);
+  if (twist() === 4) dmg *= 4; o.hp -= dmg * (o === me ? 1 - (me.B.s[4] - 3) * .1 : who(o).tough); if (o === me) talk(by, 'hit'); else if (by === me && o.hp > 0) talk(o, 'struck'); o.stagger = .45; o.yaw += dir * .22; o.v *= .9; puff(o.x, o.y + 1.2, o.d, 5, 0xfff6e6, 2.5, .25, .5);
   if (o === me || by === me) { Snd.play('hit'); shake = Math.max(shake, .45); if (by === me) me.en = Math.min(100, me.en + 12); }
   if (o.hp <= 0) wipe(o, by.name + ' knocked you off!', by);
 }
@@ -222,7 +248,7 @@ function ride(r, dt) {
   if (r.safe <= 0 && !r.done) for (const o of near(r.d)) {
     const dx = r.x - o.x, dd = r.d - o.d; if (Math.abs(dd) > 3 || r.y > o.y + o.h) continue;
     const hitIt = o.type === 'log' ? Math.abs(dd - dx * -Math.sin(o.rot)) < .6 && Math.abs(dx) < 2.8 : dx * dx + dd * dd < (o.r + .3) ** 2;
-    if (hitIt) { if (r.ai && o.pass !== r.id && Math.random() < .72) { o.pass = r.id; r.safe = .35; r.v *= .8; } else wipe(r, o.type === 'log' ? 'Hop over the logs!' : { cactus: 'Cactus!', pine: 'Tree!', snowpine: 'Tree!', leafy: 'Tree!', leafyG: 'Tree!', palm: 'Tree!', dead: 'Tree!', house: 'Brick wall!' }[o.type] || 'Rock!'); break; }
+    if (hitIt) { if (r.ai && o.pass !== r.id && Math.random() < who(r).calm) { o.pass = r.id; r.safe = .35; r.v *= .8; } else wipe(r, o.type === 'log' ? 'Hop over the logs!' : { cactus: 'Cactus!', pine: 'Tree!', snowpine: 'Tree!', leafy: 'Tree!', leafyG: 'Tree!', palm: 'Tree!', dead: 'Tree!', house: 'Brick wall!' }[o.type] || 'Rock!'); break; }
   }
   if (r.safe <= 0) for (const q of goats) if (Math.abs(q.d - r.d) < 1.1 && Math.abs(q.x - r.x) < 1.1 && r.y < q.y + 1.7) wipe(r, q.kind === 'goat' ? 'Goat!' : 'Rolling boulder!');
 }
@@ -230,19 +256,20 @@ function human(r) { if (!Net.racing || r === me) return me; let b = me; for (con
 function think(r, dt) {
   const me = human(r);
   const f = d => cx(d) + (r.useAlt ? alt(d) : 0); r.laneT -= dt;
-  if (r.laneT <= 0) { r.laneT = 1.2 + Math.random() * 2; r.lane = (Math.random() - .5) * 1.3; }
+  if (r.laneT <= 0) { r.laneT = 1.2 + Math.random() * 2; r.lane = (Math.random() - .5) * 1.3; r.after = Math.random() < who(r).hunt + .22 * (Net.racing ? 0 : grudge(r.id)); }
   for (const s of C.splits) if (Math.abs(r.d - s[0]) < 1) r.useAlt = Math.random() < .4;
   if (!alt(r.d + 20)) r.useAlt = false;
   let want = r.lane * (r.useAlt ? 1.5 : wid(r.d) - 2.5);
   const la = r.d + 7 + r.v * .75; for (const o of near(la)) if (!o.hidden && o.d > r.d && o.d < la + 8) { const off = o.x - f(o.d); if (Math.abs(off - want) < o.r + 1.3) { want = off + (off > 0 ? -1 : 1) * (o.r + 2); if (o.type === 'log' && o.d - r.d < 7 && r.ground && Math.random() < .3) hop(r); } }
-  const gap = me.d - r.d, dx = me.x - r.x; r.pace = r.skill + cl(gap / 160, -.13, .14);
+  const gap = me.d - r.d, dx = me.x - r.x; const W = who(r), part = cl(r.d / C.len, 0, 1), g = Net.racing || r === riders[0] ? 0 : grudge(r.id);
+  r.pace = r.skill + cl(gap / 160, -.13, .14) + W.late * sm(.3, .8, part) * (part < .3 ? 0 : 1) - Math.max(0, W.late) * .6 * (1 - sm(.2, .6, part)) - (g > 1 && gap < -6 && gap > -45 ? .03 * g : 0);      // a rider with a grudge waits for you
   const beside = Math.abs(gap) < 6 && Math.abs(dx) < 9 && me.crash <= 0 && me.safe <= 0;
-  if (beside && r.id % 2 && raceT > 6) want = me.x - f(r.d) - Math.sign(dx) * 1.7;
+  if (beside && r.after && raceT > 6) want = me.x - f(r.d) - Math.sign(dx) * 1.7;
   const F = R.feats.find(q => q.off && r.d > q.a - 48 && r.d < (q.g0 || q.a + 14) && (q.t !== 'ladder' || r.id % 2)); if (F) { want = F.off; if (F.t === 'gap' && r.v < 23 && r.en > 5) r.en = Math.max(r.en, 51); }
   const aim = Math.atan(tan(f, r.d + 6) + cl((want - (r.x - f(r.d))) / 14, -.7, .7)); r.steer += (cl((aim - r.yaw) * 4.5, -1, 1) - r.steer) * (1 - Math.exp(-dt * 9));
-  if (raceT > 6 && r.cool <= 0 && r.ground) { let foe = beside && Math.abs(gap) < 2.6 && Math.abs(dx) < 3.2; if (foe && Math.random() < dt * 1.5) hit(r); else if (r.ammo && gap > 8 && gap < 55 && Math.random() < dt * .25) hit(r); }
+  if (raceT > 6 && r.cool <= 0 && r.ground) { let foe = beside && Math.abs(gap) < 2.6 && Math.abs(dx) < 3.2; if (foe && Math.random() < dt * W.hit * (1 + g * .35)) hit(r); else if (r.ammo && gap > 8 && gap < 55 && Math.random() < dt * W.toss) hit(r); }
   r.wantBoost = r.en > 50 ? true : r.en < 6 ? false : r.wantBoost; r.en = Math.min(100, r.en + dt * 2.5);
-  if (!r.ground && !r.trick && r.airT > .1 && r.airT < .12 && Math.random() < (demo && r.human ? .9 : battle() ? .62 - r.id * .05 : .4)) { const left = airLeft(r) * .85, L = TRICK_LIST.filter(T => T.dur < left); if (L.length) stunt(r, L[Math.floor(Math.random() * L.length)], Math.random() < .5 ? -1 : 1); }
+  if (!r.ground && !r.trick && r.airT > .1 && r.airT < .12 && Math.random() < (demo && r.human ? .9 : W.trick + (battle() ? .18 : 0))) { const left = airLeft(r) * W.risk, L = TRICK_LIST.filter(T => T.dur < left); if (L.length) stunt(r, W.risk > 1 && L.length > 3 ? L.sort((a, b) => b.pts - a.pts)[Math.floor(Math.random() * 3)] : L[Math.floor(Math.random() * L.length)], Math.random() < .5 ? -1 : 1); }
 }
 function gain(n) { earned += n; if (!battle()) $('cash').textContent = '$' + earned; }
 
@@ -299,8 +326,8 @@ Net.on.event = m => {
   if (m.k === 'warp') { if (by !== me && by.net && lagT <= 0) { lagT = WARP; ring = 0; Snd.play('warp'); Snd.warp(true); if (warpT <= 0) pop(by.name + ' slowed time!'); } return; }
   if (m.k === 'toss') { if (by.net) launch(by, riders[m.tg] || null); } else if (!o || o.net) return; else if (m.k === 'hurt') { if (o !== by && !o.done) hurt(o, by, m.dmg, m.dir); } else { award(o, KO); if (o === me) scored(by); }
 };
-Net.on.dropped = slot => { const r = riders[slot]; if (!r || !r.net || !r.human) return; if (Net.host) takeOver(r); else r.human = false; if (mode !== 'menu') pop(r.name + ' left', 'A computer rider takes over'); };
-function takeOver(r) { r.net = r.human = false; r.ai = true; r.vy = 0; r.trick = null; r.hp = 100; if (r.crash > 0) r.crash = Math.max(r.crash, .1); r.pace = r.skill; }
+Net.on.dropped = slot => { const r = riders[slot]; if (!r || !r.net || !r.human) return; if (Net.host) takeOver(r); else { r.left = true; r.human = false; } if (mode !== 'menu') pop(r.name + ' left', 'A computer rider takes over'); };
+function takeOver(r) { r.left = r.left || r.human; r.net = r.human = false; r.ai = true; r.vy = 0; r.trick = null; r.hp = 100; if (r.crash > 0) r.crash = Math.max(r.crash, .1); r.pace = r.skill; }
 Net.on.start = () => { keepOwn(); after = false; Object.assign(save, Net.pick); start(); mode = 'wait'; if (document.activeElement) document.activeElement.blur(); };
 Net.on.go = () => { if (mode !== 'wait') return; mode = 'count'; count = 3.6; goAt = performance.now() + 3600; };
 Net.on.ended = () => { if (mode === 'race' || mode === 'count') { save.cash += earned; store(); } prep(); lobby(); };
@@ -313,6 +340,7 @@ function keepOwn() { own = own || { course: save.course, weather: save.weather, 
 function leaveQuest() { quest = null; ghostOff(); }
 function leaveRoom() { leaveQuest(); endWarp(); if (Net.room) Net.leave(); after = false; if (own) { Object.assign(save, own); own = null; store(); } }
 function finishNet() {
+  $('rq').textContent = ''; $('say').hidden = true;
   endWarp(); ghostOff(); $('bSend').hidden = $('bAgain').hidden = true; if (battle() && !Net.racing) playOut();
   mode = 'done'; const p = place1(), prize = [500, 350, 220, 120, 60, 30][p - 1]; save.cash += earned + prize; save.races++; store(); show('result'); $('hud').hidden = true; Snd.music(false);
   $('rd').innerHTML = [...(battle() ? battleRows() : []), ['Prize for ' + ord(p), '$' + prize], ['Coins, stunts and knockouts', '$' + earned], ['Stunts landed', stats.stunts], ...battle() ? [] : [['Best jump', '$' + stats.best]], ['Knockouts', stats.ko], ['Crashes', stats.crash]].map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join(''); netList();
@@ -371,14 +399,14 @@ function hud(dt) {
   if ((hudT -= dt) > 0) return; hudT = .08;
   const p = place1(); if (hud.p !== p) { hud.p = p; $('pos').innerHTML = p + '<small>/6</small>'; }
   $('en').style.transform = `scaleX(${me.en / 100})`; $('hpi').style.transform = `scaleX(${Math.max(0, me.hp) / 100})`; $('spd').firstChild.data = Math.round(me.v * 2.6);
-  battleHud(); ghostHud(); riders.forEach((r, i) => $('line').children[5 - i].style.left = cl(r.d / C.len, 0, 1) * 100 + '%');
+  battleHud(); ghostHud(); chatter(); riders.forEach((r, i) => $('line').children[5 - i].style.left = cl(r.d / C.len, 0, 1) * 100 + '%');
   $('ammo').textContent = me.ammo ? me.ammo + (me.ammo > 1 ? ' cans' : ' can') : ''; hints();
   let tip = ''; if ((save.races < 1 || C.board && !Object.keys(save.snow.best).length) && mode === 'race') for (const [t, s] of C.board ? SNOW_TIPS : TIPS) if (raceT > t && raceT < t + 5) tip = s; if (quest && quest.goals && mode === 'race' && raceT < 7) tip = 'Goals: ' + quest.goals.map(g => g[0]).join('. ') + '.'; if (battle() && mode === 'race') tip = raceT < 9 && !Object.keys(save.battle).length ? raceT < 4.5 ? 'Land stunts for points. A new stunt scores more than a repeat' : 'Every clean landing builds your flow. Crashing loses it' : ''; if (mode === 'wait') tip = 'Waiting for everyone to load'; $('tip').hidden = !tip; if (tip) $('tip').textContent = tip;
 }
 const drawLine = () => $('line').innerHTML = [...CAST].reverse().map((c, i) => `<i class="${riders[5 - i] === me ? 'me' : ''}" style="background:#${c[1].toString(16).padStart(6, '0')}"></i>`).join('');
 
 // ---- screens ------------------------------------------------------------
-const show = id => ['menu', 'setup', 'garage', 'stunts', 'tour', 'pause', 'result', 'friends', 'lobby', 'daily'].forEach(s => $(s).hidden = s !== id);
+const show = id => ['menu', 'setup', 'garage', 'stunts', 'tour', 'pause', 'result', 'friends', 'lobby', 'daily', 'rivals'].forEach(s => $(s).hidden = s !== id);
 function menu() {
   if (quest) { leaveRoom(); prep(); }        // backing out of a challenge puts your own map and sport back
   mode = 'menu'; Snd.music(false); $('hud').hidden = true; show('menu'); $('load').textContent = `Eight rounds, one world title. $${save.cash} in the bank`; $('foot').hidden = false; $('bSnd').textContent = save.sound ? 'Sound on' : 'Sound off'; $('bGfx').textContent = 'Graphics: ' + ['Auto', 'Low', 'Medium', 'High'][save.gfx]; riders.forEach(r => r.M.root.visible = true); dailyButton();
@@ -399,13 +427,14 @@ choose('bikes', 'bike', () => lineUp()); choose('wx', 'weather', relight); choos
 const turn = n => { save.bike = (save.bike + n + 5) % 5; store(); lineUp(); setup(); };
 function prep() { loadCourse(save.course); lineUp(); stream(0, true); camYaw = 0; camY = me.y; }
 function start() {
-  Snd.init(); prep(); show(''); $('hud').hidden = false; earned = 0; gain(0); stats = { trick: 0, ko: 0, crash: 0, stunts: 0, best: 0, coins: 0, flips: 0, spins: 0, grabs: 0, rails: 0, jump: 0 }; endWarp(); warpK = 0; worldT = 0; said = [0, 0, 0]; run = Ghost.blank(); runN = 0; callGhost(); wide(); raceT = 0; count = 3.6; lastPick = 4; resultT = 0; acc = 0; hud.p = 0; shake = 0; mode = 'count'; $('pop').textContent = ''; $('tip').hidden = true; release(); Snd.music(true);
+  Snd.init(); prep(); show(''); $('hud').hidden = false; earned = 0; gain(0); stats = { trick: 0, ko: 0, crash: 0, stunts: 0, best: 0, coins: 0, flips: 0, spins: 0, grabs: 0, rails: 0, jump: 0 }; endWarp(); warpK = 0; worldT = 0; said = [0, 0, 0]; run = Ghost.blank(); runN = 0; callGhost(); wide(); raceT = 0; count = 3.6; lastPick = 4; resultT = 0; acc = 0; hud.p = 0; shake = 0; mode = 'count'; $('pop').textContent = ''; $('tip').hidden = true; opening(); release(); Snd.music(true);
 }
 function wide() { if (!phone || !document.documentElement.requestFullscreen) return; try { document.documentElement.requestFullscreen().then(() => screen.orientation.lock('landscape')).catch(() => {}); } catch (e) {} }
 const PTS = [25, 18, 15, 12, 10, 8];
 function standings() { const t = CAST.map((c, i) => ({ id: i, name: c[0], p: 0 })); const R1 = record(); for (const k in R1.tour) R1.tour[k].forEach((id, i) => t[id].p += PTS[i] * (+k === COURSES.length - 1 ? 2 : 1)); return t.sort((a, b) => b.p - a.p || a.id - b.id); }
 function finish() {
   if (Net.racing || after) return finishNet();
+  if (battle()) playOut(); settle();
   if (battle()) return finishBattle();
   endWarp(); keepRun(); if (quest) return finishQuest();
   mode = 'done'; const L = ranked(), p = L.indexOf(me) + 1, k = save.course, last = k === COURSES.length - 1, prize = Math.round([500, 350, 220, 120, 60, 30][p - 1] * (1 + k * .25)); save.cash += earned + prize; save.races++; const R1 = record(); if (p <= (R1.best[k] || 9)) R1.tour[k] = L.map(r => r.id); R1.best[k] = Math.min(R1.best[k] || 9, p);
@@ -429,7 +458,7 @@ function garage() {
 $('ups').onclick = e => { const k = e.target.dataset.k; if (!k || e.target.disabled) return; const c = price(save.up[k]); if (save.up[k] < 5 && save.cash >= c) { save.cash -= c; save.up[k]++; store(); Snd.init(); Snd.play('pick'); garage(); } };
 let was = '';
 function pause() { if (Net.racing) { if (mode !== 'race' && mode !== 'count' && mode !== 'wait') return; release(); show('pause'); $('hud').hidden = true; $('bRe').hidden = true; $('pt').textContent = 'The race goes on'; return; } $('bRe').hidden = after; $('pt').textContent = 'Paused'; if (mode !== 'race' && mode !== 'count') return; was = mode; mode = 'pause'; release(); show('pause'); $('hud').hidden = true; Snd.music(false); }
-$('bGo').onclick = setup; $('bRide').onclick = start; $('bMenu').onclick = () => quest ? home() : menu(); $('prevB').onclick = () => turn(-1); $('nextB').onclick = () => turn(1); $('bGfx').onclick = () => { save.gfx = (save.gfx + 1) % 4; store(); pickQuality(); for (const k in chunks) dropChunk(k); stream(me.d, true); menu(); }; $('bGar').onclick = garage; $('bStu').onclick = stuntList; $('bTour').onclick = tour; $('bBack').onclick = $('bBack2').onclick = $('bBack3').onclick = menu; $('bHint').onclick = () => { save.hints = !save.hints; store(); stuntList(); }; $('bPause').onclick = pause;
+$('bGo').onclick = setup; $('bRide').onclick = start; $('bMenu').onclick = () => quest ? home() : menu(); $('prevB').onclick = () => turn(-1); $('nextB').onclick = () => turn(1); $('bGfx').onclick = () => { save.gfx = (save.gfx + 1) % 4; store(); pickQuality(); for (const k in chunks) dropChunk(k); stream(me.d, true); menu(); }; $('bGar').onclick = garage; $('bStu').onclick = stuntList; $('bTour').onclick = tour; $('bRiv').onclick = rivalScreen; $('bBack6').onclick = tour; $('bBack').onclick = $('bBack2').onclick = $('bBack3').onclick = menu; $('bHint').onclick = () => { save.hints = !save.hints; store(); stuntList(); }; $('bPause').onclick = pause;
 $('bRes').onclick = () => { if (Net.racing) { if ($('pause').hidden) return; } else if (mode !== 'pause') return; else mode = was; show(''); $('hud').hidden = false; Snd.music(true); };
 $('bRe').onclick = $('bAgain').onclick = start; const home = () => { leaveRoom(); prep(); menu(); }; $('bQuit').onclick = home; $('bNext').onclick = () => Net.room || after ? nextNet() : home();
 $('bSnd').onclick = () => { save.sound = !save.sound; Snd.toggle(save.sound); store(); $('bSnd').textContent = save.sound ? 'Sound on' : 'Sound off'; };
@@ -620,5 +649,5 @@ function frame(now) {
 Snd.toggle(save.sound); if (save.course >= save.open) save.course = 0;
 setTimeout(() => { prep(); menu(); invited(); requestAnimationFrame(t => { last = t; frame(t); }); }, 30);
 // test hook: run a race without waiting for real time
-window.GG = { sim(sec, dt = DT) { for (let i = Math.round(sec / dt); i > 0; i--) tick(dt); }, get s() { return { mode, raceT, me, riders, stats, earned, C, R }; }, auto(v) { demo = v; }, run(sec) { for (let i = 0; i < sec * 60; i++) tick(DT); render(); }, render, relight, Post, scene, cam, setLevel(i) { lvl = i; quality(); }, stunt(T, s = 1) { stunt(me, T, s); }, airLeft, standings, inp, save, ren, startWarp, get fun() { return { warpT, lagT, warpK, ghost, quest, run, link, worldT }; }, battle, record, setQuest(q) { quest = q; } };
+window.GG = { sim(sec, dt = DT) { for (let i = Math.round(sec / dt); i > 0; i--) tick(dt); }, get s() { return { mode, raceT, me, riders, stats, earned, C, R }; }, auto(v) { demo = v; }, run(sec) { for (let i = 0; i < sec * 60; i++) tick(DT); render(); }, render, relight, Post, scene, cam, setLevel(i) { lvl = i; quality(); }, stunt(T, s = 1) { stunt(me, T, s); }, airLeft, standings, inp, save, ren, startWarp, get fun() { return { warpT, lagT, warpK, ghost, quest, run, link, worldT }; }, battle, record, who, grudge, talk, get avenge() { return avenge; }, setQuest(q) { quest = q; } };
 }

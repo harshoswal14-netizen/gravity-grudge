@@ -41,6 +41,7 @@ const Snd = (() => {
   };
   return {
     init, play(n) { if (ac && on && ac.state === 'running') fx[n](ac.currentTime); },
+    voice(p) { if (!ac || !on || ac.state !== 'running') return; const n = 3 + Math.floor(Math.random() * 3); for (let i = 0; i < n; i++) { const f = p * (.88 + Math.random() * .34); tone(ac.currentTime + i * .085, f, f * (i === n - 1 ? .8 : 1.06), .075, .09, 'square'); } },      // a mumble, not words
     music(v) { playing = v; step = 0; if (!v) this.ride(0, false); },
     ride(v, g) { if (!ac) return; const t = ac.currentTime; wind.gain.setTargetAtTime(cl(v / 40, 0, 1) ** 2 * .3, t, .1); windF.frequency.setTargetAtTime(300 + v * 26, t, .1); dirt.gain.setTargetAtTime(g ? cl(v / 30, 0, 1) * .4 : 0, t, .04); },
     warp(v) { drag = v ? 2.2 : 1; },
