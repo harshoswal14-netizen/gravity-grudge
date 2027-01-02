@@ -8,7 +8,7 @@ const BOARDS = [
   { name: 'Icebreaker', about: 'Heavy and hard to knock over.', a: 0x2c2e36, b: 0xff7a1f, s: [4, 2, 2, 2, 5] },
   { name: 'Feather', about: 'Soft park board. Quick start, huge air.', a: 0xf4f2ff, b: 0xd61f7c, s: [2, 4, 3, 5, 1] }
 ];
-const kit = sport => sport ? BOARDS : BIKES;
+const kit = sport => [BIKES, BOARDS, CARS][sport];
 
 // ---- stunts --------------------------------------------------------------
 // grab: [front hand target, back hand target] on the board. pit / yaw / roll tilt the board under the rider.
@@ -22,7 +22,7 @@ const BOARD_STUNTS = {
   SC: { family: 'Signature', n: { name: 'Backflip Indy', dur: 1.25, pts: 190, flip: 1, grab: [FREE, TOE] }, s: { name: 'Backflip method', dur: 1.4, pts: 240, flip: 1, grab: [HEEL, FREE], roll: .6 }, u: { name: '720 nose grab', dur: 1.65, pts: 260, spin: 2, grab: [NOSE, FREE], pit: .3 }, d: { name: 'Frontflip tail grab', dur: 1.4, pts: 250, flip: -1, grab: [FREE, TAIL], pit: -.3 } }
 };
 let TRICKS = STUNTS, TRICK_LIST = [];         // the stunts of the sport being raced
-function useSport(board) { TRICKS = board ? BOARD_STUNTS : STUNTS; TRICK_LIST = Object.values(TRICKS).flatMap(F => [F.n, F.u, F.d, F.s]); }
+function useSport(board) { TRICKS = board ? BOARD_STUNTS : STUNTS; TRICK_LIST = C.car ? [] : Object.values(TRICKS).flatMap(F => [F.n, F.u, F.d, F.s]); }
 
 // ---- maps in winter ------------------------------------------------------
 const SNOW_ABOUT = ['Fresh powder between the pines, with easy rollers to learn on.', 'Snow on the red rock: jump lines, rails and a canyon gap.', 'The home of the superpipe. Watch for goats.', 'Snowed-in streets. Grind the handrails down the stairways.', 'The rainforest froze over. Long rails and icy rivers.', 'White snow, black rock, live lava. Clear the gaps.', 'The steepest faces on tour with the biggest jump lines.', 'Summit to stadium, with every rail, pipe and kicker there is.'];

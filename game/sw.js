@@ -3,7 +3,7 @@
 // VERSION is written by tools/release.js: run it after changing any game file.
 const VERSION = '4f2635bd84';
 const CACHE = 'gravity-grudge-' + VERSION;
-const FILES = ['./', 'manifest.webmanifest', 'view.js', 'world.js', 'look.js', 'post.js', 'fx.js', 'rider.js', 'board.js', 'challenge.js', 'rivals.js', 'shop.js', 'sound.js', 'net.js', 'game.js', 'app.js', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-180.png'];
+const FILES = ['./', 'manifest.webmanifest', 'view.js', 'world.js', 'look.js', 'post.js', 'fx.js', 'rider.js', 'board.js', 'car.js', 'challenge.js', 'rivals.js', 'shop.js', 'sound.js', 'net.js', 'game.js', 'app.js', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-180.png'];
 const THREE_JS = 'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js';
 const FONT_CSS = 'https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,600;0,700;1,800;1,900&display=swap';
 

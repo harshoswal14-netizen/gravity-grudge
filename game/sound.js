@@ -37,13 +37,21 @@ const Snd = (() => {
     trick: t => [523, 659, 784, 1046].forEach((f, i) => tone(t + i * .06, f, f, .15, .12, 'square')),
     grind: t => { hiss(t, .13, .16, 'bandpass', 3400); tone(t, 880, 840, .1, .025, 'sawtooth'); },
     warp: t => { tone(t, 1400, 90, .7, .3, 'sine'); tone(t, 2100, 260, .5, .1, 'triangle'); hiss(t, .8, .2, 'bandpass', 2400); }, unwarp: t => { tone(t, 110, 1100, .4, .22, 'sine'); hiss(t, .3, .12, 'highpass', 2500); },
+    slam: t => { hiss(t, .22, .6, 'lowpass', 2200); tone(t, 130, 40, .2, .6, 'square'); tone(t + .02, 900, 300, .09, .12, 'sawtooth'); }, horn: t => { tone(t, 392, 392, .3, .12, 'sawtooth'); tone(t, 494, 494, .3, .12, 'sawtooth'); },
     beep: t => tone(t, 440, 440, .16, .25, 'square'), go: t => tone(t, 880, 880, .45, .25, 'square'), boost: t => { hiss(t, .5, .25, 'bandpass', 900); tone(t, 150, 420, .4, .14, 'sawtooth'); }
   };
   return {
     init, play(n) { if (ac && on && ac.state === 'running') fx[n](ac.currentTime); },
     voice(p) { if (!ac || !on || ac.state !== 'running') return; const n = 3 + Math.floor(Math.random() * 3); for (let i = 0; i < n; i++) { const f = p * (.88 + Math.random() * .34); tone(ac.currentTime + i * .085, f, f * (i === n - 1 ? .8 : 1.06), .075, .09, 'square'); } },      // a mumble, not words
     combo(n) { if (!ac || !on || ac.state !== 'running') return; const t = ac.currentTime, f = 440 * 2 ** ([0, 2, 4, 7, 9, 12, 14, 16, 19, 21][Math.min(9, n - 1)] / 12); tone(t, f, f, .1, .09, 'square'); tone(t + .05, f * 1.5, f * 1.5, .1, .06, 'square'); },
-    music(v) { playing = v; step = 0; if (!v) this.ride(0, false); },
+    // engine: two saws through a low-pass; the pitch climbs through five gears
+    engine(on1, v, load) {
+      if (!ac) return; const E = this.e; if (!on1) { if (E) E.g.gain.setTargetAtTime(0, ac.currentTime, .08); return; }
+      let e = E; if (!e) { const f = ac.createBiquadFilter(), g = ac.createGain(), mk = d => { const o = ac.createOscillator(); o.type = 'sawtooth'; o.detune.value = d; o.connect(f); o.start(); return o; }; f.type = 'lowpass'; f.Q.value = 2; g.gain.value = 0; f.connect(g); g.connect(out); e = this.e = { f, g, a: mk(-9), b: mk(11), gear: 0 }; }
+      const top = [11, 19, 28, 38, 99]; while (e.gear < 4 && v > top[e.gear]) e.gear++; while (e.gear && v < top[e.gear - 1] - 2.5) e.gear--; const lo = e.gear ? top[e.gear - 1] - 3 : 0, k = cl((v - lo) / ((e.gear > 3 ? 56 : top[e.gear]) - lo), 0, 1), hz = (48 + 72 * k + e.gear * 4) / drag ** .5, t = ac.currentTime;
+      e.a.frequency.setTargetAtTime(hz, t, .05); e.b.frequency.setTargetAtTime(hz * 1.5, t, .05); e.f.frequency.setTargetAtTime(320 + 900 * k + load * 1100, t, .06); e.g.gain.setTargetAtTime(.05 + .05 * load, t, .07);
+    },
+    music(v) { playing = v; step = 0; if (!v) { this.ride(0, false); this.engine(false); } },
     ride(v, g) { if (!ac) return; const t = ac.currentTime; wind.gain.setTargetAtTime(cl(v / 40, 0, 1) ** 2 * .3, t, .1); windF.frequency.setTargetAtTime(300 + v * 26, t, .1); dirt.gain.setTargetAtTime(g ? cl(v / 30, 0, 1) * .4 : 0, t, .04); },
     warp(v) { drag = v ? 2.2 : 1; },
     rain(k) { wetK = k; if (ac) rainG.gain.setTargetAtTime(k * .045, ac.currentTime, .3); },

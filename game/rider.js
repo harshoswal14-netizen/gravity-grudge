@@ -117,7 +117,7 @@ function makeRider(shirt, B, helmet, frameCol, snow, look = {}) {
   root.traverse(o => { o.layers.enable(1); if (o.isMesh) o.castShadow = o.receiveShadow = true; });
   return { root, tilt, spin, bike, front, man, w1, w2, arm, body, hd, blade, L, punch: 0, lean: 0, pitch: 0, crank: Math.random() * 6, s: 0, sv: 0, fall: 0, look: 0 };
 }
-// Suspension and balance, the same for both sports. M.s = how far the suspension or the knees are squeezed, in metres.
+// Suspension and balance, the same for every sport. M.s = how far the suspension or the knees are squeezed, in metres.
 function springs(M, r, dt, crash) {
   const h = Math.min(dt, .034); if (!r.ground) { M.fall = r.vy; M.up = true; } else if (M.up) { M.up = false; if (!crash) M.sv += cl(-M.fall * .42, .5, 5); }
   if (r.ground && !crash) M.sv += (Math.random() - .5) * Math.min(1, r.v / 25) * 26 * h; for (let i = 0; i < 2; i++) { M.sv += (-210 * M.s - 17 * M.sv) * h / 2; M.s = cl(M.s + M.sv * h / 2, -.05, .26); }

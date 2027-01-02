@@ -30,19 +30,20 @@ const COURSES = [
 const CH = 64;               // chunk length in metres
 const RAIL = 5;              // flat verge beside the trail before the hillside starts
 let C, R;                    // current course and its generated content
+let ST = 1;                  // bends and bumps are stretched this much on rally stages, to suit the speed
 
-const cx = d => sm(30, 170, d) * C.twist * (42 * Math.sin(d / 95 + C.p1) + 13 * Math.sin(d / 41 + C.p2));
-const bend = d => -sm(30, 170, d) * C.twist * (42 / 9025 * Math.sin(d / 95 + C.p1) + 13 / 1681 * Math.sin(d / 41 + C.p2));
-const wid = d => 6.6 - (C.diff - 1) * .12 + 1.3 * Math.sin(d / 70 + C.p2) + 4 * (1 - sm(20, 90, d)) + 4 * sm(C.len - 60, C.len, d);
-const WALT = 3.8;
-function alt(d) { for (const s of C.splits) if (d > s[0] && d < s[1]) return 27 * s[2] * sm(s[0], s[0] + 80, d) * (1 - sm(s[1] - 80, s[1], d)); return 0; }
+const cx = d => sm(30, 170, d) * C.twist * ST * (42 * Math.sin(d / (95 * ST) + C.p1) + 13 * Math.sin(d / (41 * ST) + C.p2));
+const bend = d => -sm(30, 170, d) * C.twist / ST * (42 / 9025 * Math.sin(d / (95 * ST) + C.p1) + 13 / 1681 * Math.sin(d / (41 * ST) + C.p2));
+const wid = d => 6.6 + (C.wide || 0) - (C.diff - 1) * .12 + 1.3 * Math.sin(d / 70 + C.p2) + 4 * (1 - sm(20, 90, d)) + 4 * sm(C.len - 60, C.len, d);
+let WALT = 3.8, FORK = 80;   // half width of a shortcut, and how long it takes to split off
+function alt(d) { for (const s of C.splits) if (d > s[0] && d < s[1]) return 27 * s[2] * sm(s[0], s[0] + FORK, d) * (1 - sm(s[1] - FORK, s[1], d)); return 0; }
 const tan = (f, d) => (f(d + 1) - f(d - 1)) / 2;
 // how the hillside behaves on each side: +1 rises, -1 is a cliff
 function side(d, right) {
   const v = cl(Math.sin(d / 125 + C.p1 + (right ? 0 : 2.6)) * 2.4 + 1.25 - C.cliffs, -1, 1);
   return mix(1, v, sm(70, 150, d) * (1 - sm(C.len - 160, C.len - 60, d)));
 }
-const base2 = d => -C.steep * d + 5 * Math.sin(d / 46 + C.p1) + 1.1 * Math.sin(d / 17);
+const base2 = d => -C.steep * d + 5 * Math.sin(d / (46 * ST) + C.p1) + 1.1 * Math.sin(d / (17 * ST));
 function base(d) {
   let y = mix(-.05 * d, base2(d), sm(0, 90, d));
   if (d > C.len) y = mix(y, base2(C.len) - .06 * (d - C.len), sm(0, 60, d - C.len));
@@ -69,7 +70,7 @@ function ground(x, d) {
   if (L) for (const f of L) if (d > f.a && d < f.b) {
     const u = d - f.a, n = f.b - f.a, env = sm(0, 6, u) * sm(0, 6, n - u);
     if (f.t === 'whoops') y += .75 * (.5 - .5 * Math.cos(u / 9 * 6.2832)) * sm(3, 0, td) * env;
-    else if (f.t === 'rollers') y += 1.35 * (.5 - .5 * Math.cos(u / 18 * 6.2832)) * sm(3, 0, td) * env;
+    else if (f.t === 'rollers') y += 1.35 * (.5 - .5 * Math.cos(u / (C.car ? 36 : 18) * 6.2832)) * sm(3, 0, td) * env;
     else if (f.t === 'pipe') { const q = cl(Math.abs(off) / w, 0, 1.25); y += q * q * (C.board ? 4.2 : 2.6) * sm(0, 22, u) * sm(0, 22, n - u); }
     else if (f.t === 'ford') { y -= .95 * env; S.zone = f; }
     else if (f.t === 'garden' || f.t === 'stairs') S.zone = f;
@@ -102,38 +103,38 @@ const plants = d => { if (!C.zones) return C.scen; let s = C.zones[0][3]; for (c
 const PAINT_HOUSE = [0xe8c15a, 0xd9694a, 0x5aa6b8, 0xe89aa0, 0x86b070, 0xf2ead8, 0x7a86c8, 0xe08a3a];
 function plan(r) {                 // lay the feature list down the hill, clear of the shortcuts
   const G = C.diff; let d = 200, i = 0;
-  const LEN = { drop: 18, gap: 62, booter: 120, table: 34, whoops: 63, pipe: 120, garden: 62, ladder: 54, ford: 18, stairs: 46, line: 200, rail: 54, rollers: 90 };
+  const LEN = { drop: 18, gap: 62, booter: 120, table: 34, whoops: 63, pipe: 120, garden: 62, ladder: 54, ford: 18, stairs: 46, line: 200, rail: 54, rollers: C.car ? 144 : 90 }, far = C.car ? 48 : 0;
   while (i < 60) {
     const t = C.run[i % C.run.length], n = LEN[t]; if (d + n > C.len - 130) break;
     const s = C.splits.find(s => d + n + 25 > s[0] && d < s[1] + 20); if (s) { d = s[1] + 22; continue; }
     const f = { t, a: d, b: d + n, c0: d - 14, c1: d + n + 16, off: 0 }; R.feats.push(f);
-    if (t === 'drop') { const h = 5 + G * .55; f.b = d + 4 + h * .95; R.falls.push({ a: d, h, run: 4 + h * .95 }); f.c0 = d - 24; f.c1 = d + 58; }
-    if (t === 'gap') { const L = 13 + G * 2.1; f.s = r() < .5 ? -1 : 1; f.g0 = d + 10; f.g1 = f.g0 + L; f.b = f.g1 + 2; f.deep = C.lava ? 4 : 11; f.off = -f.s * 1.5; R.falls.push({ a: f.g0, h: 2.6, run: L }); f.c0 = d - 48; f.c1 = f.g1 + 44; }
-    if (t === 'booter') { f.off = (r() - .5) * 3; const h = 6 + G * .6; R.falls.push({ a: d + 26, h, run: 24 }); f.c0 = d - 45; f.c1 = d + 112; }
+    if (t === 'drop') { const h = 5 + G * .55; f.b = d + 4 + h * .95; R.falls.push({ a: d, h, run: 4 + h * .95 }); f.c0 = d - 24; f.c1 = d + 58 + far; }
+    if (t === 'gap') { const L = (13 + G * 2.1) * (C.car ? 1.2 : 1); f.s = r() < .5 ? -1 : 1; f.g0 = d + 10; f.g1 = f.g0 + L; f.b = f.g1 + 2; f.deep = C.lava ? 4 : 11; f.off = -f.s * 1.5; R.falls.push({ a: f.g0, h: 2.6, run: L }); f.c0 = d - 48 - far; f.c1 = f.g1 + 44 + far; }
+    if (t === 'booter') { f.off = (r() - .5) * 3; const h = 6 + G * .6; R.falls.push({ a: d + 26, h, run: 24 }); f.c0 = d - 45; f.c1 = d + 112 + far; }
     if (t === 'ladder') f.off = (r() < .5 ? -1 : 1) * 2.4;
     if (t === 'line') { f.off = (r() - .5) * 2; f.c0 = d - 30; f.c1 = d + 236; for (let k = 0; k < 3; k++) R.falls.push({ a: d + 78 * k + 18, h: 2.6 + G * .15, run: 36 }); }
     if (t === 'rail') { f.off = (r() < .5 ? -1 : 1) * 2.2; f.c0 = d - 28; }
-    if (t === 'table') { f.off = (r() - .5) * 2; f.c1 = d + 70; }
+    if (t === 'table') { f.off = (r() - .5) * 2; f.c1 = d + 70 + far; }
     d = f.c1 + C.every * (.55 + r() * .5) - 20; i++;
   }
   R.falls.sort((a, b) => a.a - b.a);
   for (const f of R.feats) for (let k = Math.floor((f.a - 2) / CH); k <= Math.floor((f.b + 2) / CH); k++) (R.featAt[k] = R.featAt[k] || []).push(f);
 }
-function generate(i, board, rush) {
-  C = board ? winter(COURSES[i], i) : COURSES[i]; const r = rng(C.seed); C.p1 = r() * 6; C.p2 = r() * 6;
+function generate(i, sport, rush) {
+  C = sport === 2 ? rally(COURSES[i], i) : sport ? winter(COURSES[i], i) : COURSES[i]; ST = C.st || 1; WALT = C.car ? 5.4 : 3.8; FORK = C.car ? 150 : 80; const r = rng(C.seed); C.p1 = r() * 6; C.p2 = r() * 6;
   R = { ramps: [], rampAt: {}, obs: {}, scen: {}, picks: [], goats: [], fans: [], feats: [], featAt: {}, falls: [] };
   plan(rng(C.seed + 3));
   const at = (map, d, v) => (map[Math.floor(d / CH)] = map[Math.floor(d / CH)] || []).push(v);
-  const wood = o => { R.ramps.push(o); for (let k = Math.floor(o.d / CH); k <= Math.floor((o.d + o.len) / CH); k++) (R.rampAt[k] = R.rampAt[k] || []).push(o); return o; };
+  const wood = o => { if (C.car && o.t !== 'bridge') { if (o.t === 'kick' && !o.gap) { o.len *= 1.5; o.h *= .62; } o.w = o.gap ? o.w - 1.8 : o.alt ? 7.5 : Math.max(o.w, 9.5); } R.ramps.push(o); for (let k = Math.floor(o.d / CH); k <= Math.floor((o.d + o.len) / CH); k++) (R.rampAt[k] = R.rampAt[k] || []).push(o); return o; };
   const ramp = (d, off, isAlt, h = 2.5) => wood({ t: 'kick', d, off, alt: isAlt, h, len: 9, w: isAlt ? 5 : 5.4 });
-  const obst = (type, d, off, a = 0) => { if (inChasm(d)) return; const x = cx(d) + a + off; at(R.obs, d, { type, d, x, y: ground(x, d), r: type === 'log' ? 2.6 : 1.05, h: type === 'log' ? .75 : 1.2, rot: type === 'log' ? -Math.atan(tan(cx, d)) : r() * 6 }); };
-  const pick = (kind, d, off, a = 0, up = .9) => { const x = cx(d) + a + off; R.picks.push({ kind, d, x, y: surface(x, d) + up, on: true }); };
+  const obst = (type, d, off, a = 0) => { if (inChasm(d)) return; if (C.car && type === 'log') return coins(d, off); const x = cx(d) + a + off; at(R.obs, d, { type, d, x, y: ground(x, d), r: type === 'log' ? 2.6 : 1.05, h: type === 'log' ? .75 : 1.2, rot: type === 'log' ? -Math.atan(tan(cx, d)) : r() * 6 }); };
+  const pick = (kind, d, off, a = 0, up = .9) => { if (C.car && kind === 'can') kind = 'bottle'; const x = cx(d) + a + off; R.picks.push({ kind, d, x, y: surface(x, d) + up, on: true }); };
   const coins = (d, off, isAlt, up, step = 3.2) => { for (let k = 0; k < 5; k++) pick('coin', d + k * step, off, isAlt ? alt(d + k * step) : 0, up ? .9 + up * Math.sin((k + .5) / 5 * Math.PI) : .9); };
   for (const f of R.feats) {
     const G = C.diff, n = f.b - f.a;
     if (f.t === 'gap') {
-      wood({ t: 'kick', d: f.a, off: f.off, h: 2.1 + G * .09, len: 10, w: 2 * wid(f.a) - 5.4 });
-      const bo = f.s * (wid(f.a) - 1.3), b = wood({ t: 'bridge', d: f.g0 - 3, off: bo, h: 0, len: f.g1 - f.g0 + 6, w: 2.8 }); b.y0 = ground(cx(b.d) + bo, b.d) + .12; b.y1 = ground(cx(b.d + b.len) + bo, b.d + b.len) + .12;
+      wood({ t: 'kick', gap: 1, d: f.a, off: f.off, h: 2.1 + G * .09, len: 10, w: 2 * wid(f.a) - 5.4 });
+      const bo = f.s * (wid(f.a) - (C.car ? 2.3 : 1.3)), b = wood({ t: 'bridge', d: f.g0 - 3, off: bo, h: 0, len: f.g1 - f.g0 + 6, w: C.car ? 4.4 : 2.8 }); b.y0 = ground(cx(b.d) + bo, b.d) + .12; b.y1 = ground(cx(b.d + b.len) + bo, b.d + b.len) + .12;
       const m = (f.g0 + f.g1) / 2, y0 = b.y0 + 3.2; for (let k = 0; k < 5; k++) { const d = f.g0 - 1 + k * (f.g1 - f.g0 + 6) / 4; R.picks.push({ kind: 'coin', d, x: cx(d) + f.off, y: mix(y0 + .6, b.y1 + 1.6, k / 4) + 1.4 * Math.sin(k / 4 * Math.PI), on: true }); }
     }
     if (f.t === 'booter') { wood({ t: 'kick', d: f.a, off: f.off, h: 3.2 + G * .16, len: 13, w: 6.6 }); coins(f.a + 24, f.off, false, 5, 5); }
@@ -154,8 +155,8 @@ function generate(i, board, rush) {
   let d = 100, n = 0;
   while (d < C.len - 90) {
     const f = busy(d); if (f) { d = f.c1 + 2; continue; }
-    const next = R.feats.find(q => q.c0 > d), room = (next ? next.c0 : C.len - 90) - d, w = wid(d) - 2, s = r() < .5 ? -1 : 1; let k = n === 0 ? 9.5 : r() * 10; const G = C.diff, gapy = 36 - G * 1.6;
-    if (k < (C.board ? 4.2 : 2.2) && room > 85) { ramp(d, s * r() * w * .45, false, 2 + r() * 1.1); const o = R.ramps[R.ramps.length - 1]; coins(d + 24, o.off, false, 1.5); d += 84; }
+    const next = R.feats.find(q => q.c0 > d), room = (next ? next.c0 : C.len - 90) - d, w = wid(d) - 2, s = r() < .5 ? -1 : 1; let k = n === 0 ? 9.5 : r() * 10; const G = C.diff, gapy = (36 - G * 1.6) * (C.car ? 1.7 : 1);
+    if (k < (C.board ? 4.2 : 2.2) && room > 85) { ramp(d, s * r() * w * .45, false, 2 + r() * 1.1); const o = R.ramps[R.ramps.length - 1]; coins(d + 24, o.off, false, 1.5); d += C.car ? 120 : 84; }
     else if (k < 4.8 + G * .12) { obst('boulder', d, s * w * (.3 + r() * .6)); if (r() < .4 + G * .06) obst('boulder', d + 10, -s * w * r()); coins(d, -s * w * .6); d += gapy; }
     else if (C.board && k < 6.2 && room > 50) { const o = s * (w - 1.5) * r(); wood({ t: 'rail', d, off: o, h: 1.15, len: 24 + r() * 14, w: 2 }); coins(d + 9, o, false, 0, 4); d += 56; }
     else if (k < 6.6) { obst('log', d, s * (w - 2) * r()); d += gapy; }
@@ -166,8 +167,8 @@ function generate(i, board, rush) {
   }
   for (const [a, b] of C.splits) {           // shortcut lines: tighter, richer, riskier
     const m = (a + b) / 2;
-    coins(a + 82, 0, true); pick('bottle', a + 104, 0, alt(a + 104)); ramp(m - 16, 0, true, 3); coins(m + 8, 0, true, 2.4);
-    obst('boulder', b - 92, 2.4, alt(b - 92)); pick('can', b - 88, -1.5, alt(b - 88));
+    coins(a + FORK + 2, 0, true); pick('bottle', a + FORK + 24, 0, alt(a + FORK + 24)); ramp(m - 16, 0, true, 3); coins(m + 8, 0, true, 2.4);
+    obst('boulder', b - FORK - 12, 2.4, alt(b - FORK - 12)); pick('can', b - FORK - 8, -1.5, alt(b - FORK - 8));
   }
   const gem = rng(C.seed + 77), gems = rush ? 11 : 3;          // time crystals: their own dice, so nothing else on the map moves
   for (let k = 0; k < gems; k++) for (let q = 0; q < 8; q++) { const gd = C.len * (.14 + .78 * (k + gem()) / gems), off = (gem() * 2 - 1) * (wid(gd) - 2.5), x = cx(gd) + off; if (inChasm(gd) || inChasm(gd + 6) || [-1, 0, 1].some(c => (R.obs[Math.floor(gd / CH) + c] || []).some(o => Math.abs(o.d - gd) < 9 && Math.abs(o.x - x) < 3))) continue; pick('crystal', gd, off, 0, 1); break; }

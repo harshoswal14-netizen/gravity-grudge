@@ -6,7 +6,7 @@ const Net = (() => {
   const LIB = 'https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.5/peerjs.min.js', SRI = 'sha512-XEKeWX+mI3Ov+tg2evDlVQFzVOIp4T8J3cNcCEPaEUGpxJV3eZaN8rHuvnFPvQpGJBHPmrozJDMpm2xcDvtmyQ==';
   // These only help phones find a direct route. There is no relay, so two phones on strict mobile networks may not connect.
   const ICE = [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun.cloudflare.com:3478' }];
-  const VERSION = 4, MAX = 6, SIGNS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', QUIET = 12000;
+  const VERSION = 5, MAX = 6, SIGNS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', QUIET = 12000;
   const num = (v, a, b) => typeof v === 'number' && isFinite(v) ? Math.min(b, Math.max(a, v)) : a, int = (v, a, b) => Math.round(num(v, a, b));
   const name = v => String(v == null ? '' : v).replace(/[^\p{L}\p{M}\p{N} ._-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 12) || 'Rider';
   const cleanCode = v => String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
@@ -77,7 +77,7 @@ const Net = (() => {
     });
     beat = setInterval(() => { say(up, { k: 'ping' }); if (Date.now() - up.seen > QUIET) lost(); }, 1500);
   }
-  let lastLobby = 0; const pickOf = p => ({ course: int(p && p.course, 0, COURSES.length - 1), weather: int(p && p.weather, 0, 2), time: int(p && p.time, 0, 3), sport: int(p && p.sport, 0, 1), mode: int(p && p.mode, 0, 1) });
+  let lastLobby = 0; const pickOf = p => ({ course: int(p && p.course, 0, COURSES.length - 1), weather: int(p && p.weather, 0, 2), time: int(p && p.time, 0, 3), sport: int(p && p.sport, 0, 2), mode: int(p && p.mode, 0, 1) });
   function heard(d) {
     up.seen = Date.now();
     if (d.k === 'lobby') { if (!(d.n > lastLobby) || !Array.isArray(d.L)) return; lastLobby = d.n; N.members = d.L.slice(0, MAX).map(m => ({ id: int(m && m.id, 0, 1e6), name: name(m && m.name), bike: int(m && m.bike, 0, 4), busy: !!(m && m.busy) })); N.me = int(d.you, 0, 1e6); N.pick = pickOf(d.pick); N.on.lobby(); }
