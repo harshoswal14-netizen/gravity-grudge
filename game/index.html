@@ -39,6 +39,10 @@ h2{font-size:clamp(32px,10cqh,56px)}
 #bInst,#bUp{position:absolute;right:calc(16px + var(--r));top:calc(62px + var(--t));min-height:44px;padding:0 16px;border-radius:6px;background:var(--plate);color:var(--dark);font-weight:700;font-size:18px}
 #how{position:absolute;right:calc(16px + var(--r));top:calc(114px + var(--t));width:270px;background:#24182bf5;border-radius:8px;padding:10px 14px;font-size:16px;line-height:1.25}
 #sp{position:absolute;right:calc(16px + var(--r));top:calc(12px + var(--t));width:240px}#sp button{font-weight:700;font-size:18px}
+#bDay{position:absolute;right:calc(266px + var(--r));top:calc(12px + var(--t));height:42px;padding:0 12px;border-radius:6px;background:#24182be6;font-weight:700;font-size:18px;display:flex;align-items:center;gap:4px;white-space:nowrap}#bDay span{margin-right:4px}.star{width:19px;height:19px;flex:none;fill:#ffffff38}.star.on{fill:var(--plate)}
+#daily .card{gap:9px;padding:12px 18px}#dg li{align-items:center;background:#120c16;margin-bottom:4px;padding:5px 12px}#dg li span{flex:1}#dg .star{width:24px;height:24px}#dw{margin:0;font-size:19px;color:var(--mint)}#ds{margin:0;font-size:16px}
+#gap{margin-top:7px;font-size:17px;font-weight:700;white-space:nowrap;color:#ffb0a0}#gap.up{color:var(--mint)}
+#warp{position:absolute;left:36%;right:36%;bottom:calc(16px + var(--b));height:10px;border-radius:5px;background:#0c2030cc;overflow:hidden;z-index:1}#warp i{display:block;height:100%;transform-origin:left;background:#6fe6ff}
 #menu p{margin:6px 0 0;font-size:18px;text-shadow:0 1px 6px #24182b}
 #foot{margin-top:auto;display:grid;gap:8px;width:100%}
 .courses{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
@@ -106,7 +110,7 @@ input{font:inherit;font-size:20px;height:46px;width:100%;padding:0 12px;border-r
 #bT{left:71px;top:0}#bC{right:0;top:71px}#bX{left:71px;bottom:0}#bS{left:0;top:71px}
 #pad button.down{background:#fff6e6;border-color:#fff6e6;color:var(--dark);transform:scale(.93)}
 #pad.air span{visibility:hidden}
-#hint{position:absolute;left:calc(14px + var(--l));top:calc(84px + var(--t));width:326px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);column-gap:10px;background:#24182bc0;border-radius:8px;padding:6px 10px;font-size:15px;line-height:1.1;text-shadow:none}
+#hint{position:absolute;left:calc(14px + var(--l));top:calc(112px + var(--t));width:326px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);column-gap:10px;background:#24182bc0;border-radius:8px;padding:6px 10px;font-size:15px;line-height:1.1;text-shadow:none}
 #hint div{display:flex;align-items:center;gap:5px;padding:2px 0}#hint .sy{width:17px;height:17px}#hint .no{opacity:.35}#hint em{font-style:normal;margin-left:3px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 #ammo{position:absolute;right:calc(24px + var(--r));bottom:calc(234px + var(--b));font-size:17px}
 @container (max-height:330px){.go,.alt{min-height:40px}.courses button{height:44px}h1{font-size:40px}.seg button{min-height:34px}.bikes button{height:34px}#pad{transform:scale(.86);transform-origin:100% 100%}}
@@ -119,12 +123,13 @@ input{font:inherit;font-size:20px;height:46px;width:100%;padding:0 12px;border-r
 <canvas id="c" aria-label="Downhill race view"></canvas>
 <div id="tags" aria-hidden="true"></div>
 <div id="hud" hidden>
-  <div id="tl"><div id="pos">6<small>/6</small></div><div class="bar"><i id="en"></i></div><div class="bar" id="hp"><i id="hpi"></i></div></div>
+  <div id="tl"><div id="pos">6<small>/6</small></div><div class="bar"><i id="en"></i></div><div class="bar" id="hp"><i id="hpi"></i></div><div id="gap" hidden></div></div>
   <div id="line"></div>
   <div id="tr"><span id="cash">$0</span><div id="spd">0<small> km/h</small></div><button id="bPause" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M5 3h5v18H5zM14 3h5v18h-5z"/></svg></button></div>
   <div id="pop" aria-live="polite"></div>
   <div id="tip" hidden></div>
   <div id="ammo"></div>
+  <div id="warp" hidden><i></i></div>
   <div id="stick"><i></i></div>
   <div id="hint" hidden></div>
   <div id="pad"><button id="bT" tabindex="-1" aria-label="Triangle: boost"></button><button id="bC" tabindex="-1" aria-label="Circle: brake"></button><button id="bX" tabindex="-1" aria-label="Cross: hop"></button><button id="bS" tabindex="-1" aria-label="Square: hit"></button></div>
@@ -133,6 +138,7 @@ input{font:inherit;font-size:20px;height:46px;width:100%;padding:0 12px;border-r
   <h1>Gravity<br>Grudge</h1>
   <p id="load">Building the mountain…</p>
   <div class="seg" id="sp" role="group" aria-label="Sport"></div>
+  <button id="bDay"></button>
   <button id="bUp" hidden>Update ready: reload</button>
   <button id="bInst" hidden>Install app</button>
   <div id="how" hidden>In Safari, tap the Share button, then Add to Home Screen. The game then opens full screen and works offline.</div>
@@ -144,8 +150,8 @@ input{font:inherit;font-size:20px;height:46px;width:100%;padding:0 12px;border-r
 <section id="setup" class="screen" hidden>
   <div><h2 id="bn"></h2><p id="ba"></p></div>
   <button class="arrow" id="prevB" aria-label="Previous"><svg viewBox="0 0 24 24"><path d="M16 3 7 12l9 9"/></svg></button><button class="arrow" id="nextB" aria-label="Next"><svg viewBox="0 0 24 24"><path d="m8 3 9 9-9 9"/></svg></button>
-  <div id="info"><b id="cn"></b><p id="cp"></p><div class="pips" id="cd"></div><p id="ca"></p></div>
-  <div class="sheet"><div class="box"><div class="bikes" id="bikes"></div><div class="stats" id="bs"></div></div><div class="seg" id="wx" role="group" aria-label="Weather"></div><div class="seg" id="tm" role="group" aria-label="Time of day"></div><div class="row"><button class="alt" id="bMenu" style="flex:.5">Back</button><button class="go" id="bRide">Start race</button></div></div>
+  <div id="info"><b id="cn"></b><p id="cp"></p><div class="pips" id="cd"></div><p id="ca"></p><p id="cg" style="color:var(--mint)"></p></div>
+  <div class="sheet"><div class="box"><div class="bikes" id="bikes"></div><div class="stats" id="bs"></div></div><div class="seg" id="wx" role="group" aria-label="Weather"></div><div class="seg" id="tm" role="group" aria-label="Time of day"></div><div class="row"><button class="alt" id="bMenu" style="flex:.5">Back</button><button class="alt" id="bGh" style="flex:.6"></button><button class="go" id="bRide">Start race</button></div></div>
 </section>
 <section id="garage" class="screen veil" hidden><div class="card"><div class="top"><h2>Garage</h2><b id="bank" style="font-size:26px"></b><button class="go" id="bBack">Done</button></div><div id="ups" class="two"></div></div></section>
 <section id="stunts" class="screen veil" hidden><div class="card" style="max-width:860px;gap:8px;padding:10px 16px"><div class="top"><h2>Stunts</h2><button class="alt" id="bHint" style="margin-left:auto;padding:0 14px"></button><button class="go" id="bBack2">Done</button></div><p style="margin:0;font-size:15px;line-height:1.2">In the air, hold the stick in a direction and press two buttons together, or quickly one after the other. Finish before you land. Chain stunts in one jump to multiply the cash.</p><div class="fam" id="fam"></div></div></section>
@@ -155,10 +161,11 @@ input{font:inherit;font-size:20px;height:46px;width:100%;padding:0 12px;border-r
   <div class="two"><div class="col"><label for="nm">Your name</label><input id="nm" maxlength="12" autocomplete="off" spellcheck="false" placeholder="Rider"><button class="go" id="bMake">Make a room</button></div>
   <div class="col"><label for="cde">Friend's room code</label><input id="cde" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="5 characters"><button class="go" id="bJoin">Join room</button></div></div>
   <p id="fm" role="status"></p><p class="fine">Up to 6 players, each on their own phone. Phones connect directly to each other, so players' devices can see each other's internet address. Only race people you know.</p></div></section>
+<section id="daily" class="screen veil" hidden><div class="card"><div class="top"><h2>Daily challenge</h2><button class="alt" id="bBack5" style="padding:0 18px">Back</button></div><div><b id="dt" style="font-size:24px"></b><p id="dw"></p></div><ol id="dg"></ol><p id="ds"></p><button class="go" id="bDgo">Choose your ride</button></div></section>
 <section id="lobby" class="screen veil" hidden><div class="card lob"><div class="top"><button class="alt" id="bLx" style="padding:0 16px">Leave</button><div class="code">Room <b id="rc"></b></div><button class="alt" id="bShare" style="padding:0 16px">Share link</button></div>
   <div class="two"><div class="col"><ol id="who"></ol><div class="bikes" id="lb" role="group" aria-label="Your ride"></div><div class="seg" id="ls" role="group" aria-label="Sport"></div></div>
   <div class="col"><div class="mapr"><button id="lcp" aria-label="Previous map">&#8249;</button><div><b id="lc"></b><span id="lp"></span></div><button id="lcn" aria-label="Next map">&#8250;</button></div><div class="seg" id="lw" role="group" aria-label="Weather"></div><div class="seg" id="lt" role="group" aria-label="Time of day"></div><p id="lm" role="status"></p><button class="go" id="bLgo">Start race</button></div></div></div></section>
-<section id="result" class="screen veil" hidden><div class="card" style="max-width:760px"><div class="top"><h2 id="rh"></h2><button class="go" id="bNext">Continue</button></div><div class="two"><ol id="rl"></ol><dl id="rd"></dl></div></div></section>
+<section id="result" class="screen veil" hidden><div class="card" style="max-width:760px"><div class="top"><h2 id="rh" style="flex:1"></h2><button class="alt" id="bSend" style="padding:0 14px"></button><button class="alt" id="bAgain" style="padding:0 14px">Race again</button><button class="go" id="bNext">Continue</button></div><div class="two"><ol id="rl"></ol><dl id="rd"></dl></div></div></section>
 </div>
 <script crossorigin="anonymous" src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="view.js"></script>
@@ -168,6 +175,7 @@ input{font:inherit;font-size:20px;height:46px;width:100%;padding:0 12px;border-r
 <script src="fx.js"></script>
 <script src="rider.js"></script>
 <script src="board.js"></script>
+<script src="challenge.js"></script>
 <script src="sound.js"></script>
 <script src="net.js"></script>
 <script src="game.js"></script>

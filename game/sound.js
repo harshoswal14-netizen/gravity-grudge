@@ -1,6 +1,6 @@
 // All sound is synthesised: no audio files.
 const Snd = (() => {
-  let ac, out, noise, wind, windF, dirt, rainG, wetK = 0, on = true, playing = false, next = 0, step = 0;
+  let ac, out, noise, wind, windF, dirt, rainG, wetK = 0, on = true, playing = false, next = 0, step = 0, drag = 1;
   function init() {
     if (ac) { if (ac.state === 'suspended') ac.resume().catch(() => {}); return; }
     try {
@@ -19,13 +19,13 @@ const Snd = (() => {
     if (!playing || !on || ac.state !== 'running') return;
     if (next < ac.currentTime) next = ac.currentTime + .05;
     while (next < ac.currentTime + .25) {
-      const s = step % 16, bar = Math.floor(step / 16), r = ROOT[bar % 4];
+      const s = step % 16, bar = Math.floor(step / 16), r = ROOT[bar % 4] / drag ** .4;
       if (s % 8 === 0 || s === 6) tone(next, 130, 42, .16, .5, 'sine');
       if (s % 8 === 4) hiss(next, .14, .22, 'highpass', 1500);
       if (s % 2 === 0) hiss(next, .04, .07, 'highpass', 7000);
       tone(next, r * 2 ** (BASS[s] / 12), r * 2 ** (BASS[s] / 12) * .99, .13, .13, 'sawtooth');
       if (bar % 8 > 3 && LEAD[s] >= 0) { const f = r * 8 * 2 ** (LEAD[s] / 12); tone(next, f, f, .12, .035, 'square'); }
-      next += 60 / 152 / 4; step++;
+      next += 60 / 152 / 4 * drag; step++;
     }
   }
   const fx = {
@@ -36,12 +36,14 @@ const Snd = (() => {
     crash: t => { hiss(t, .5, .6, 'lowpass', 900); tone(t, 150, 32, .4, .5, 'sawtooth'); for (let i = 0; i < 4; i++) tone(t + .09 * i, 700 + 210 * i, 380, .1, .08, 'square'); },
     trick: t => [523, 659, 784, 1046].forEach((f, i) => tone(t + i * .06, f, f, .15, .12, 'square')),
     grind: t => { hiss(t, .13, .16, 'bandpass', 3400); tone(t, 880, 840, .1, .025, 'sawtooth'); },
+    warp: t => { tone(t, 1400, 90, .7, .3, 'sine'); tone(t, 2100, 260, .5, .1, 'triangle'); hiss(t, .8, .2, 'bandpass', 2400); }, unwarp: t => { tone(t, 110, 1100, .4, .22, 'sine'); hiss(t, .3, .12, 'highpass', 2500); },
     beep: t => tone(t, 440, 440, .16, .25, 'square'), go: t => tone(t, 880, 880, .45, .25, 'square'), boost: t => { hiss(t, .5, .25, 'bandpass', 900); tone(t, 150, 420, .4, .14, 'sawtooth'); }
   };
   return {
     init, play(n) { if (ac && on && ac.state === 'running') fx[n](ac.currentTime); },
     music(v) { playing = v; step = 0; if (!v) this.ride(0, false); },
     ride(v, g) { if (!ac) return; const t = ac.currentTime; wind.gain.setTargetAtTime(cl(v / 40, 0, 1) ** 2 * .3, t, .1); windF.frequency.setTargetAtTime(300 + v * 26, t, .1); dirt.gain.setTargetAtTime(g ? cl(v / 30, 0, 1) * .4 : 0, t, .04); },
+    warp(v) { drag = v ? 2.2 : 1; },
     rain(k) { wetK = k; if (ac) rainG.gain.setTargetAtTime(k * .045, ac.currentTime, .3); },
     toggle(v) { on = v; if (ac) init.g.gain.value = on ? .7 : 0; }
   };

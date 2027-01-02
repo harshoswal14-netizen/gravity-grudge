@@ -6,7 +6,7 @@ const Net = (() => {
   const LIB = 'https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.5/peerjs.min.js', SRI = 'sha512-XEKeWX+mI3Ov+tg2evDlVQFzVOIp4T8J3cNcCEPaEUGpxJV3eZaN8rHuvnFPvQpGJBHPmrozJDMpm2xcDvtmyQ==';
   // These only help phones find a direct route. There is no relay, so two phones on strict mobile networks may not connect.
   const ICE = [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun.cloudflare.com:3478' }];
-  const VERSION = 2, MAX = 6, SIGNS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', QUIET = 12000;
+  const VERSION = 3, MAX = 6, SIGNS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', QUIET = 12000;
   const num = (v, a, b) => typeof v === 'number' && isFinite(v) ? Math.min(b, Math.max(a, v)) : a, int = (v, a, b) => Math.round(num(v, a, b));
   const name = v => String(v == null ? '' : v).replace(/[^\p{L}\p{M}\p{N} ._-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 12) || 'Rider';
   const cleanCode = v => String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
@@ -47,6 +47,7 @@ const Net = (() => {
       else if (N.racing && m.slot >= 0) {
         if (d.k === 's' && Array.isArray(d.r) && Array.isArray(d.r[0]) && d.r[0][0] === m.slot) { const msg = { k: 's', n: int(d.n, 0, 1e9), r: [d.r[0]] }; N.on.state(msg.r[0], msg.n); msg.n = ++seq; all(msg, m); }
         else if (d.k === 'hurt' && d.by === m.slot || d.k === 'ko' && d.by === m.slot) route(d, m);
+        else if (d.k === 'warp' && d.by === m.slot) { if (Date.now() - (m.warpAt || 0) < 3000) return; m.warpAt = Date.now(); const msg = { k: 'warp', by: m.slot }; N.on.event(msg); all(msg, m); }
         else if (d.k === 'toss' && d.by === m.slot) { const msg = { k: 'toss', by: m.slot, tg: int(d.tg, -1, MAX - 1) }; N.on.event(msg); all(msg, m); }
       }
     });
@@ -87,6 +88,7 @@ const Net = (() => {
     else if (d.k === 'gone') N.on.dropped(int(d.slot, 0, MAX - 1));
     else if (d.k === 's' && Array.isArray(d.r)) { for (const a of d.r.slice(0, MAX)) if (Array.isArray(a) && a[0] !== N.slot) N.on.state(a, int(d.n, 0, 1e9)); }
     else if (d.k === 'hurt' || d.k === 'ko') { if (d.to === N.slot) N.on.event({ k: d.k, to: N.slot, by: int(d.by, 0, MAX - 1), dmg: num(d.dmg, 0, 120), dir: num(d.dir, -1, 1) }); }
+    else if (d.k === 'warp') N.on.event({ k: 'warp', by: int(d.by, 0, MAX - 1) });
     else if (d.k === 'toss') N.on.event({ k: 'toss', by: int(d.by, 0, MAX - 1), tg: int(d.tg, -1, MAX - 1) });
   }
   function lost() { if (!N.room) return; const r = N.racing; shut(); N.on.lost(r); }
@@ -99,7 +101,7 @@ const Net = (() => {
     setPick(p) { if (N.host) { N.pick = pickOf({ ...N.pick, ...p }); lobby(); } },
     back() { if (N.host) return; N.racing = false; say(up, { k: 'back' }); },
     states(r) { const msg = { k: 's', n: ++seq, r }; if (N.host) all(msg); else if (up) say(up, msg); },
-    event(d) { if (N.host) { if (d.k === 'toss') all(d); else route(d); } else if (up) say(up, d); },
+    event(d) { if (N.host) { if (d.k === 'toss' || d.k === 'warp') all(d); else route(d); } else if (up) say(up, d); },
     link() { return location.origin + location.pathname + '#join-' + N.code; }
   });
 })();

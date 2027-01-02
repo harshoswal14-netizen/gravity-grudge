@@ -119,7 +119,7 @@ function plan(r) {                 // lay the feature list down the hill, clear 
   R.falls.sort((a, b) => a.a - b.a);
   for (const f of R.feats) for (let k = Math.floor((f.a - 2) / CH); k <= Math.floor((f.b + 2) / CH); k++) (R.featAt[k] = R.featAt[k] || []).push(f);
 }
-function generate(i, board) {
+function generate(i, board, rush) {
   C = board ? winter(COURSES[i], i) : COURSES[i]; const r = rng(C.seed); C.p1 = r() * 6; C.p2 = r() * 6;
   R = { ramps: [], rampAt: {}, obs: {}, scen: {}, picks: [], goats: [], fans: [], feats: [], featAt: {}, falls: [] };
   plan(rng(C.seed + 3));
@@ -169,6 +169,8 @@ function generate(i, board) {
     coins(a + 82, 0, true); pick('bottle', a + 104, 0, alt(a + 104)); ramp(m - 16, 0, true, 3); coins(m + 8, 0, true, 2.4);
     obst('boulder', b - 92, 2.4, alt(b - 92)); pick('can', b - 88, -1.5, alt(b - 88));
   }
+  const gem = rng(C.seed + 77), gems = rush ? 11 : 3;          // time crystals: their own dice, so nothing else on the map moves
+  for (let k = 0; k < gems; k++) for (let q = 0; q < 8; q++) { const gd = C.len * (.14 + .78 * (k + gem()) / gems), off = (gem() * 2 - 1) * (wid(gd) - 2.5), x = cx(gd) + off; if (inChasm(gd) || inChasm(gd + 6) || [-1, 0, 1].some(c => (R.obs[Math.floor(gd / CH) + c] || []).some(o => Math.abs(o.d - gd) < 9 && Math.abs(o.x - x) < 3))) continue; pick('crystal', gd, off, 0, 1); break; }
   const walkers = (n, kind) => { for (let k = 0; k < n; k++) { let gd = C.len * (.25 + .65 * (k + r() * .6) / n), f; for (let q = 0; q < 5 && (f = busy(gd)); q++) gd = f.c1 + 6; R.goats.push({ kind, d: gd, ph: r() * 6 }); } };
   walkers(C.goats == null ? 2 : C.goats, 'goat'); walkers(C.rollers || 0, 'boulder');
   const chunks = Math.ceil((C.len + 330) / CH);

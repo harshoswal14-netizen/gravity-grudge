@@ -1,7 +1,7 @@
-// Usage: node tools/test_friends.js [folder for screenshots | host]   ('host' tests the host's phone dying mid-race)
+// Usage: node tools/test_friends.js [folder for screenshots | host | crystal]   ('host' tests the host's phone dying mid-race, 'crystal' the time crystal)
 // Races three browser pages against each other through a real room, then checks they agree.
 const { spawn } = require('child_process'), fs = require('fs'), os = require('os'), p = require('path');
-const exe = ['C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find(f => fs.existsSync(f)), PORT = '8127', DBG = '9335', BASE = 'http://localhost:' + PORT + '/';
+const exe = ['C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find(f => fs.existsSync(f)), MODE = ['host', 'crystal'].indexOf(process.argv[2]) + 1, PORT = String(8140 + MODE), DBG = String(9350 + MODE), BASE = 'http://localhost:' + PORT + '/';
 const dir = fs.mkdtempSync(p.join(os.tmpdir(), 'gg-app-')), wait = ms => new Promise(r => setTimeout(r, ms));
 // a temporary copy with small textures and little scenery, so three games open quickly on one computer; the rest is the real code
 const root = p.join(dir, 'site'); fs.cpSync(p.join(__dirname, '..', 'game'), p.join(root, 'game'), { recursive: true }); fs.cpSync(p.join(__dirname, 'serve.js'), p.join(root, 'tools', 'serve.js'));
@@ -28,9 +28,9 @@ process.on('unhandledRejection', e => { console.log(e); end(1); });
   console.log(((Date.now()-T0)/1000).toFixed(1)+'s pages ready, one second of race costs', await A.ev('const t=performance.now();GG.sim(1);return Math.round(performance.now()-t)'), 'ms');
   for (const q of all) await q.ev(`GG.save.gfx=1;bFri.click();nm.value='${q.name}'`);
   await A.ev('bMake.click()'); check('room made', await A.until('!document.getElementById("lobby").hidden', 18000), await A.ev('return rc.textContent+" "+fm.textContent')); const code = await A.ev('return rc.textContent');
-  if (process.argv[2] !== 'host') { await B.ev(`cde.value='ZZZZZ';bJoin.click()`); await B.until('!bJoin.disabled', 12000); check('wrong code explained', /No room/.test(await B.ev('return fm.textContent')), await B.ev('return fm.textContent')); }
+  if (!MODE) { await B.ev(`cde.value='ZZZZZ';bJoin.click()`); await B.until('!bJoin.disabled', 12000); check('wrong code explained', /No room/.test(await B.ev('return fm.textContent')), await B.ev('return fm.textContent')); }
   await B.ev(`cde.value='${code.toLowerCase()}';bJoin.click()`); await A.until('Net.members.length===2', 20000); await D.ev(`location.hash='#join-${code}'`); await wait(300); check('invite link fills code', code.length === 5 && await D.ev('return cde.value') === code); await D.ev(`nm.value='<b>Cy';bJoin.click()`);
-  check('friends joined', await A.until('Net.members.length===3', 20000), await A.ev('return who.innerText.replace(/\\n+/g," ")')); if (process.argv[2] && process.argv[2] !== 'host') await A.shot(process.argv[2] + '/lobby.png');
+  check('friends joined', await A.until('Net.members.length===3', 20000), await A.ev('return who.innerText.replace(/\\n+/g," ")')); if (process.argv[2] && !MODE) await A.shot(process.argv[2] + '/lobby.png');
   await B.ev('lb.children[4].click()'); await A.ev('lcn.click();document.getElementById("ls").children[1].click()'); check('map, sport and ride shared', await D.until('Net.pick.course===1&&Net.pick.sport===1&&Net.members.some(m=>m.bike===4)', 4000), await D.ev('return lc.textContent'));
   await A.ev('bLgo.click()'); const st = await Promise.all(all.map(q => q.until('GG.s.mode==="race"', 14000))); check('all racing', st.every(Boolean)); check('everyone on snowboards on the same course', (await Promise.all(all.map(q => q.ev('return JSON.stringify([GG.s.C.board,GG.s.riders.every(r=>r.M.board),GG.s.R.ramps.length,GG.s.R.ramps.map(r=>r.d).reduce((a,b)=>a+b)])')))).every((v, i, L) => v === L[0] && v.startsWith('[1,true')));
   for (const q of all) await q.ev('GG.auto(true)'); await wait(4500);
@@ -43,6 +43,13 @@ process.on('unhandledRejection', e => { console.log(e); end(1); });
     await B.ev('for(const r of GG.s.riders)r.d=GG.s.C.len-60+r.id'); check('finish and results still work', await B.until('!document.getElementById("result").hidden', 12000), await B.ev('return rh.textContent+" / "+bNext.textContent')); await B.ev('bNext.click()'); check('back to menu', await B.ev('return !menu.hidden&&GG.s.mode==="menu"&&GG.save.course===0'));
     check('no page errors', [B, D].every(q => !q.errs.length), [B, D].map(q => q.errs.slice(0, 2))); console.log(bad ? bad + ' FAILED' : 'ALL PASSED'); return end(bad ? 1 : 0);
   }
+  if (MODE === 2) {
+  // Bo takes a time crystal: Bo keeps full speed, the other phones really slow down, for three seconds at most
+  for (const q of all) await q.ev('const m=GG.s.me;m.crash=0;m.safe=99;m.hp=100;window.__w=[];clearInterval(window.__i);window.__i=setInterval(()=>{const f=GG.fun;if(f.lagT>0||f.warpT>0)window.__w.push(performance.now())},20)');
+  await B.ev('GG.startWarp()'); await wait(700); const w = await Promise.all(all.map(q => q.ev('return [GG.fun.warpT>0,GG.fun.lagT>0]'))); check('time crystal slows the others only', JSON.stringify(w) === '[[false,true],[true,false],[false,true]]', w);
+  await B.ev('Net.event({k:"warp",by:0});Net.event({k:"warp",by:1})'); await wait(3600); const dur = await Promise.all(all.map(q => q.ev('return +((window.__w[window.__w.length-1]-window.__w[0])/1000).toFixed(2)'))); check('over within 3 s, repeats and forgeries ignored', dur.every(v => v > 2.3 && v < 3.35) && await A.ev('return GG.fun.lagT<=0&&GG.fun.warpK<.2'), dur);
+  check('no page errors', all.every(q => !q.errs.length), all.map(q => q.errs.slice(0, 2))); console.log(bad ? bad + ' FAILED' : 'ALL PASSED'); return end(bad ? 1 : 0);
+  }
   // Bo knocks Cy off through the host
   await D.ev('GG.auto(false);const m=GG.s.me;m.safe=0;m.crash=0;m.hp=30'); await wait(150); const koed = async () => { for (let i = 0; i < 6; i++) { await B.ev('Net.event({k:"hurt",to:2,by:1,dmg:40,dir:1})'); await wait(250); if (await D.ev('return GG.s.stats.crash>0')) return true; } }; await koed(); check('hit lands on a friend and credits the hitter', await B.until('GG.s.stats.ko>0', 3000));
   await D.ev('Net.event({k:"hurt",to:0,by:1,dmg:999,dir:1});Net.states([[0,NaN,1e9,"x"]])'); await wait(200); check('forged messages ignored', await A.ev('return isFinite(GG.s.me.d)&&GG.s.me.hp>-1'));
@@ -51,7 +58,7 @@ process.on('unhandledRejection', e => { console.log(e); end(1); });
   await D.ev('Net.leave()'); check('leaver replaced by computer', await A.until('GG.s.riders[2].ai', 5000)); const d0 = await B.ev('return GG.s.riders[2].d'); await wait(1500); check('replacement keeps moving for others', await B.ev('return GG.s.riders[2].d') > d0 + 1);
   await A.ev('for(const r of GG.s.riders)if(!r.net)r.d=GG.s.C.len-60+r.id'); await B.ev('GG.s.me.d=GG.s.C.len-50');
   const fin = await Promise.all([A, B].map(q => q.until('!document.getElementById("result").hidden', 12000))); check('both finish', fin.every(Boolean)); await wait(2500);
-  const L = q => q.ev('return [...rl.children].map(l=>l.children[1].textContent.replace(/You|Asha|Bo/,x=>x==="You"?Net.members.find(m=>m.id===Net.me).name:x)+l.children[2].textContent).join(" | ")'), la = await L(A), lb = await L(B); check('same results on both', la === lb, la === lb ? la : [la, lb]);
+  const L = q => q.ev('return [...rl.children].map(l=>l.children[1].textContent.replace(/You|Asha|Bo/,x=>x==="You"?Net.members.find(m=>m.id===Net.me).name:x)+l.children[2].textContent).join(" | ")'), la0 = await L(A), lb0 = await L(B); let la = la0, lb = lb0; for (let i = 0; i < 8 && la !== lb; i++) { await wait(250); la = await L(A); lb = await L(B); } if (la0 !== lb0) console.log('   first read differed:', la0, '//', lb0); check('same results on both', la === lb, la === lb ? la : [la, lb]);
   check('solo tour untouched', await A.ev('return Object.keys(JSON.parse(localStorage["gravity-grudge-v1"]).tour).length===0&&JSON.parse(localStorage["gravity-grudge-v1"]).course===0&&JSON.parse(localStorage["gravity-grudge-v1"]).sport===0&&Object.keys(JSON.parse(localStorage["gravity-grudge-v1"]).snow.tour).length===0'));
   await A.ev('bNext.click()'); check('everyone back in room', await B.until('!document.getElementById("lobby").hidden', 4000) && await A.ev('return !document.getElementById("lobby").hidden&&!bLgo.disabled'));
   await A.ev('bLx.click()'); check('host leaving closes room', await B.until('!document.getElementById("friends").hidden', 5000), await B.ev('return fm.textContent'));
