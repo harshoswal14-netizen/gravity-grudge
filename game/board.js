@@ -50,8 +50,8 @@ function deck(B, colour) {
     return join([g, merge([-1, 1].flatMap(s => [[box(.25, .025, .15), D, 0, .066, s * .27, 0, 0, 0, M2], [box(.03, .2, .14), D, -.13, .17, s * .27, 0, 0, .16, M2], [box(.05, .03, .16), B.b, .06, .16, s * .27, 0, 0, -.35, M2]]))]);
   });
 }
-function makeBoarder(shirt, B, helmet, frameCol) {
-  const M = makeRider(shirt, BIKES[0], helmet, null, true), m = new THREE.Mesh(deck(B, frameCol == null ? B.a : frameCol), kitMat); m.castShadow = m.receiveShadow = true; m.layers.enable(1);
+function makeBoarder(shirt, B, helmet, frameCol, snow, look) {
+  const M = makeRider(shirt, BIKES[0], helmet, null, true, look), m = new THREE.Mesh(deck(B, frameCol == null ? B.a : frameCol), kitMat); m.castShadow = m.receiveShadow = true; m.layers.enable(1);
   M.bike.remove(...M.bike.children.slice()); M.bike.add(m); M.board = true;
   const boot = memo('boot', () => merge([[ball(.075, 12), 0x3a3844, 0, .06, -.04, 0, 0, 0, { m: [.7, 0, 0, .6], k: 1, s: [.8, .85, 1.8] }], [cyl(.06, .07, .16, 12), 0x3a3844, 0, .14, .02, 0, 0, 0, { m: [.7, 0, 0, .6], k: 1 }]]));
   for (const l of M.L) { l.foot.geometry = boot; l.pad.visible = false; }

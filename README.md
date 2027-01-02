@@ -24,3 +24,4 @@ If track shapes change, raise `FORMAT` in `game/challenge.js`, or old ghosts wil
 
 `node tools/test_battle.js` checks Trick Battle alone (about 45 seconds). Its rules are at the top of the trick battle section in `game/game.js`.
 - `node tools/test_rivals.js [mood | style]`: taunts, grudges and payback, or ten races that measure how each rival rides
+- `node tools/test_shop.js [looks | money]`: the shop and the combo rules, or eight races that add up what combos pay

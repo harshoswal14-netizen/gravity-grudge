@@ -104,6 +104,9 @@ input{font:inherit;font-size:20px;height:46px;width:100%;padding:0 12px;border-r
 #tip{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(14px + var(--b));width:max-content;max-width:36%;background:#24182bd9;padding:7px 13px;border-radius:6px;font-size:18px;line-height:1.2;text-align:center;text-shadow:none}
 #say{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(36px + var(--b));width:max-content;max-width:36%;background:#24182be6;border-left:5px solid var(--c);padding:5px 12px;border-radius:4px;font-size:18px;line-height:1.2;text-shadow:none}#say b{font-style:italic;font-weight:900}
 #rvl{display:grid;gap:6px}.rv{display:grid;grid-template-columns:150px minmax(0,1fr) 122px;gap:0 14px;align-items:center;background:#120c16;border-left:6px solid var(--c);border-radius:4px;padding:4px 12px;font-size:15px;line-height:1.15}.rv b{display:block;font:italic 900 22px/1 "Barlow Condensed",sans-serif}.rv .pips{margin-top:4px}.rv .pips i.on{background:var(--hot)}#rq{margin:3px 0 0;font-size:16px;line-height:1.15;opacity:.9}
+#cmb{position:absolute;right:calc(14px + var(--r));top:calc(58px + var(--t));width:170px;text-align:right;line-height:1}#cmb>div:first-child{display:flex;justify-content:flex-end;align-items:baseline;gap:9px}#cmb b{font:italic 900 34px/1 "Barlow Condensed",sans-serif;color:var(--plate)}#cmb span{font-size:20px;font-weight:700}#cmb small{display:block;font-size:16px;white-space:nowrap}#cmb .bar{height:5px;margin-top:4px}#cmb .bar i{transform-origin:right;background:var(--plate)}#cmb.hot b{color:var(--hot)}#cmb.lost b,#cmb.lost span{color:#ffb0a0}#cmb.lost .bar{visibility:hidden}
+#shop{background:linear-gradient(90deg,#24182b00 40%,#24182b99)}#shop .sheet{width:54%;max-width:490px;gap:8px}#shop .top b{font-size:24px;margin-left:auto}#sk{background:#24182be6}#goods{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}#goods button{height:72px;padding:5px 6px;border-radius:6px;background:#24182be6;border:3px solid transparent;font-size:15px;line-height:1.05;display:grid;justify-items:center;align-content:center;gap:3px}#goods [aria-pressed=true]{border-color:#fff}#goods i{width:42px;height:18px;border-radius:4px}#goods span{white-space:nowrap}#goods small{font-size:14px;color:var(--plate)}#goods small.own{color:var(--mint)}#sb{flex:none;min-height:46px}#sb:disabled{opacity:1;background:#3a3044;color:var(--ink);cursor:default}
+@container (max-height:330px){#goods button{height:60px}#ammo{right:calc(240px + var(--r));bottom:calc(20px + var(--b))}}
 #stick{position:absolute;left:calc(100px + var(--l));bottom:calc(20px + var(--b));width:132px;height:132px;margin-left:-66px;border-radius:50%;background:#24182b55;border:3px solid #fff6e655}
 #stick.on{background:#24182b88;border-color:#fff6e6aa}
 #stick i{position:absolute;left:50%;top:50%;width:58px;height:58px;margin:-29px;border-radius:50%;background:#3a3044;border:3px solid #fff6e6cc}
@@ -133,6 +136,7 @@ input{font:inherit;font-size:20px;height:46px;width:100%;padding:0 12px;border-r
   <div id="tip" hidden></div>
   <div id="say" hidden><b></b> <span></span></div>
   <div id="ammo"></div>
+  <div id="cmb" hidden><div><b></b><span></span></div><small></small><div class="bar"><i></i></div></div>
   <div id="warp" hidden><i></i></div>
   <div id="stick"><i></i></div>
   <div id="hint" hidden></div>
@@ -148,7 +152,7 @@ input{font:inherit;font-size:20px;height:46px;width:100%;padding:0 12px;border-r
   <div id="how" hidden>In Safari, tap the Share button, then Add to Home Screen. The game then opens full screen and works offline.</div>
   <div id="foot" hidden>
     <div class="courses" id="courses"></div>
-    <div class="row"><button class="go" id="bGo">Ride</button><button class="alt" id="bFri">Friends</button><button class="alt" id="bGar">Garage</button><button class="alt" id="bStu">Stunts</button><button class="alt" id="bTour">Standings</button><button class="alt" id="bGfx" style="flex:1.35;padding:0 6px"></button><button class="alt" id="bSnd">Sound on</button></div>
+    <div class="row"><button class="go" id="bGo">Ride</button><button class="alt" id="bFri">Friends</button><button class="alt" id="bGar">Garage</button><button class="alt" id="bShop">Shop</button><button class="alt" id="bStu">Stunts</button><button class="alt" id="bTour">Standings</button><button class="alt" id="bGfx" style="flex:1.35;padding:0 6px"></button><button class="alt" id="bSnd">Sound on</button></div>
   </div>
 </section>
 <section id="setup" class="screen" hidden>
@@ -166,6 +170,7 @@ input{font:inherit;font-size:20px;height:46px;width:100%;padding:0 12px;border-r
   <div class="col"><label for="cde">Friend's room code</label><input id="cde" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="5 characters"><button class="go" id="bJoin">Join room</button></div></div>
   <p id="fm" role="status"></p><p class="fine">Up to 6 players, each on their own phone. Phones connect directly to each other, so players' devices can see each other's internet address. Only race people you know.</p></div></section>
 <section id="daily" class="screen veil" hidden><div class="card"><div class="top"><h2>Daily challenge</h2><button class="alt" id="bBack5" style="padding:0 18px">Back</button></div><div><b id="dt" style="font-size:24px"></b><p id="dw"></p></div><ol id="dg"></ol><p id="ds"></p><button class="go" id="bDgo">Choose your ride</button></div></section>
+<section id="shop" class="screen" hidden><div class="sheet"><div class="top"><h2>Shop</h2><b id="sm"></b><button class="alt" id="bBack7" style="padding:0 18px">Done</button></div><div class="seg" id="sk" role="group" aria-label="What to change"></div><div id="goods"></div><button class="go" id="sb"></button></div></section>
 <section id="rivals" class="screen veil" hidden><div class="card" style="max-width:780px;gap:9px;padding:12px 18px"><div class="top"><h2>Rivals</h2><button class="go" id="bBack6">Done</button></div><div id="rvl"></div></div></section>
 <section id="lobby" class="screen veil" hidden><div class="card lob"><div class="top"><button class="alt" id="bLx" style="padding:0 16px">Leave</button><div class="code">Room <b id="rc"></b></div><button class="alt" id="bShare" style="padding:0 16px">Share link</button></div>
   <div class="two"><div class="col"><ol id="who"></ol><div class="bikes" id="lb" role="group" aria-label="Your ride"></div><div class="seg" id="ls" role="group" aria-label="Sport"></div></div>
@@ -182,6 +187,7 @@ input{font:inherit;font-size:20px;height:46px;width:100%;padding:0 12px;border-r
 <script src="board.js"></script>
 <script src="challenge.js"></script>
 <script src="rivals.js"></script>
+<script src="shop.js"></script>
 <script src="sound.js"></script>
 <script src="net.js"></script>
 <script src="game.js"></script>

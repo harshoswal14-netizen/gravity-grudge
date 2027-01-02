@@ -11,7 +11,7 @@ const Net = (() => {
   const name = v => String(v == null ? '' : v).replace(/[^\p{L}\p{M}\p{N} ._-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 12) || 'Rider';
   const cleanCode = v => String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
   const N = { room: false, host: false, racing: false, code: '', slot: 0, members: [], pick: { course: 0, weather: 0, time: 0, sport: 0, mode: 0 }, roster: [], on: {}, name, cleanCode, num, int };
-  let peer = null, up = null, beat = 0, seq = 0, myName = '', myBike = 0, goT = 0, uid = 0, waiting = null;      // up = a guest's line to the host
+  let peer = null, up = null, beat = 0, seq = 0, myName = '', myBike = 0, myLook = [], goT = 0, uid = 0, waiting = null;      // up = a guest's line to the host
 
   const load = () => window.Peer ? Promise.resolve() : new Promise((ok, no) => { const s = document.createElement('script'); s.src = LIB; s.integrity = SRI; s.crossOrigin = 'anonymous'; s.onload = ok; s.onerror = () => { s.remove(); no(Error('offline')); }; document.head.append(s); });
   const say = (m, msg) => { if (m.c && m.c.open) try { m.c.send(msg); } catch (e) {} };
@@ -22,13 +22,13 @@ const Net = (() => {
   function open(id) { return new Promise((ok, no) => { const o = { debug: 0, config: { iceServers: ICE } }, p = id ? new Peer(id, o) : new Peer(o); peer = p; const t = setTimeout(() => no(Error('offline')), 15000); p.on('open', () => { clearTimeout(t); ok(p); }); p.on('error', e => { clearTimeout(t); no(e); if (waiting) waiting(e); }); p.on('disconnected', () => { if (peer === p && N.room) setTimeout(() => { try { peer === p && !p.destroyed && p.disconnected && p.reconnect(); } catch (e) {} }, 2000); }); }); }
 
   // ---- host ---------------------------------------------------------------
-  async function create(nm, bike) {
-    shut(); myName = name(nm); myBike = bike; await load();
+  async function create(nm, bike, look) {
+    shut(); myName = name(nm); myBike = bike; myLook = lookOf(look); await load();
     for (let k = 0; ; k++) {
       const a = crypto.getRandomValues(new Uint8Array(5)), code = [...a].map(v => SIGNS[v % SIGNS.length]).join('');
       try { await open('gravity-grudge-' + code); N.code = code; break; } catch (e) { const p = peer; peer = null; try { p && p.destroy(); } catch (_) {} if (e.type !== 'unavailable-id' || k > 3) throw e; }
     }
-    uid = 1; N.room = N.host = true; N.members = [{ id: 0, name: myName, bike }]; N.me = 0; peer.on('connection', greet); beat = setInterval(hostBeat, 1500); lobby();
+    uid = 1; N.room = N.host = true; N.members = [{ id: 0, name: myName, bike, lk: myLook }]; N.me = 0; peer.on('connection', greet); beat = setInterval(hostBeat, 1500); lobby();
   }
   function greet(c) {
     let m = null; const t = setTimeout(() => m || c.close(), 10000);
@@ -37,7 +37,7 @@ const Net = (() => {
       if (!m) {
         if (d.k !== 'hi') return; clearTimeout(t); const no = d.v !== VERSION ? 'You and your friend have different versions. Close the game on both phones, open it again, then retry.' : N.members.length >= MAX ? 'That room is full.' : !N.room ? 'That room has closed.' : '';
         if (no) { try { c.send({ k: 'no', say: no }); } catch (e) {} return void setTimeout(() => c.close(), 500); }
-        m = { id: uid++, name: name(d.name), bike: int(d.bike, 0, 4), c, seen: Date.now(), slot: -1 }; N.members.push(m); return lobby();
+        m = { id: uid++, name: name(d.name), bike: int(d.bike, 0, 4), lk: lookOf(d.lk), c, seen: Date.now(), slot: -1 }; N.members.push(m); return lobby();
       }
       if (!N.members.includes(m)) return; m.seen = Date.now();
       if (d.k === 'bike') { m.bike = int(d.bike, 0, 4); lobby(); }
@@ -58,7 +58,7 @@ const Net = (() => {
   function drop(m) { const i = N.members.indexOf(m); if (i < 0) return; N.members.splice(i, 1); try { m.c.close(); } catch (e) {} if (N.racing && m.slot >= 0) { N.on.dropped(m.slot); all({ k: 'gone', slot: m.slot }); allReady(); } lobby(); }
   function hostBeat() { all({ k: 'ping' }); for (const m of [...N.members]) if (m.c && Date.now() - m.seen > QUIET) drop(m); }
   function start(cast) {          // cast(slot) gives the computer rider for an empty place
-    N.members.forEach((m, i) => { m.slot = i; m.ready = !m.c; m.busy = true; }); N.roster = Array.from({ length: MAX }, (_, i) => N.members[i] ? { name: N.members[i].name, bike: N.members[i].bike, human: true } : cast(i));
+    N.members.forEach((m, i) => { m.slot = i; m.ready = !m.c; m.busy = true; }); N.roster = Array.from({ length: MAX }, (_, i) => N.members[i] ? { name: N.members[i].name, bike: N.members[i].bike, lk: N.members[i].lk, human: true } : cast(i));
     N.slot = 0; N.racing = true; N.ready0 = false; for (const m of N.members) say(m, { k: 'start', pick: N.pick, roster: N.roster, slot: m.slot }); lobby(); goT = setTimeout(go, 20000); setTimeout(() => { if (!N.racing) return; N.on.start(); N.ready0 = true; allReady(); }, 60);
   }
   function allReady() { if (N.host && N.racing && !N.went && N.ready0 && N.members.every(m => m.ready || m.slot < 0)) go(); }
@@ -66,12 +66,12 @@ const Net = (() => {
   function end() { if (!N.host) return; N.racing = N.went = false; clearTimeout(goT); for (const m of N.members) { m.slot = -1; m.busy = false; } all({ k: 'end' }); lobby(); }
 
   // ---- guest --------------------------------------------------------------
-  async function join(code, nm, bike) {
+  async function join(code, nm, bike, look) {
     shut(); code = cleanCode(code); if (code.length < 5) throw { say: 'A room code has 5 letters or numbers.' }; myName = name(nm); await load(); await open();
     const c = peer.connect('gravity-grudge-' + code, { serialization: 'json', reliable: false }); up = { c, seen: Date.now() };
     await new Promise((ok, no) => {
       const t = setTimeout(() => no({ say: 'Your friend\'s phone didn\'t answer. Some mobile networks block this: try the same Wi-Fi, or let someone else make the room.' }), 20000), fail = e => { clearTimeout(t); waiting = null; no(e); }; waiting = fail;
-      c.on('open', () => c.send({ k: 'hi', v: VERSION, name: myName, bike: int(bike, 0, 4) }));
+      c.on('open', () => c.send({ k: 'hi', v: VERSION, name: myName, bike: int(bike, 0, 4), lk: lookOf(look) }));
       c.on('data', d => { if (!d || typeof d !== 'object') return; if (d.k === 'no') return fail({ say: String(d.say).slice(0, 160) }); if (!N.room) { if (d.k !== 'lobby') return; clearTimeout(t); waiting = null; N.room = true; N.host = false; N.code = code; lastLobby = 0; ok(); } if (up && up.c === c) heard(d); });
       c.on('close', () => { fail({ say: 'The room closed.' }); if (up && up.c === c && N.room) lost(); }); c.on('error', fail);
     });
@@ -81,7 +81,7 @@ const Net = (() => {
   function heard(d) {
     up.seen = Date.now();
     if (d.k === 'lobby') { if (!(d.n > lastLobby) || !Array.isArray(d.L)) return; lastLobby = d.n; N.members = d.L.slice(0, MAX).map(m => ({ id: int(m && m.id, 0, 1e6), name: name(m && m.name), bike: int(m && m.bike, 0, 4), busy: !!(m && m.busy) })); N.me = int(d.you, 0, 1e6); N.pick = pickOf(d.pick); N.on.lobby(); }
-    else if (d.k === 'start' && Array.isArray(d.roster) && d.slot >= 0) { N.pick = pickOf(d.pick); N.roster = Array.from({ length: MAX }, (_, i) => { const q = d.roster[i] || {}; return { name: name(q.name), bike: int(q.bike, 0, 4), human: !!q.human }; }); N.slot = int(d.slot, 0, MAX - 1); N.racing = true; N.on.start(); say(up, { k: 'ready' }); }
+    else if (d.k === 'start' && Array.isArray(d.roster) && d.slot >= 0) { N.pick = pickOf(d.pick); N.roster = Array.from({ length: MAX }, (_, i) => { const q = d.roster[i] || {}; return { name: name(q.name), bike: int(q.bike, 0, 4), lk: lookOf(q.lk), human: !!q.human }; }); N.slot = int(d.slot, 0, MAX - 1); N.racing = true; N.on.start(); say(up, { k: 'ready' }); }
     else if (d.k === 'end') { const r = N.racing; N.racing = false; if (r) N.on.ended(); }
     else if (!N.racing) return;
     else if (d.k === 'go') N.on.go();

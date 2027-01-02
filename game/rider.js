@@ -73,7 +73,8 @@ const limbGeo = (key, prof, bands, o = CLOTH) => memo('l' + key + bands, () => {
 const SKINS = [0xc98d68, 0x8d5a3c, 0xe0ac86, 0x6b4029, 0xb87a52, 0xd89c74], INK = 0x1e1d25, BONE = 0xf3efe6, shade = (c, k) => [16, 8, 0].reduce((o, s) => o | Math.round(cl((c >> s & 255) * k, 0, 255)) << s, 0);
 
 // Full-face helmet with an eye port, chin bar, vents and peak. On snow: open-face helmet, big goggles and a neck warmer.
-function helmetGeo(color, accent, snow, skin) {
+function helmetGeo(color, accent, snow, skin, fin) {
+  const SHELL = fin ? [...fin, 0, .03] : [.16, .12, 0, .03];
   const EL = [-64, -55, -46, -38, -30, -21, -12, 0, 11, 22, 32, 43, 54, 66, 78, 89], AZ = 36, D = Math.PI / 180, pos = [], idx = [], tone = [];
   const at = (az, el, k = 1) => { const c = Math.cos(el * D), a = Math.abs(az), front = sm(95, 20, a), chin = snow ? 0 : front * Math.exp(-(((el + 36) / 17) ** 2)) * .2, jaw = 1 - sm(-30, -64, el) * .2, back = sm(120, 180, a) * sm(50, -10, el) * .06, r = (k + chin + back) * jaw; return [Math.sin(az * D) * c * .149 * r, Math.sin(el * D) * .168 * k + .02, -Math.cos(az * D) * c * .176 * (k + chin * 1.5 + back) * jaw + .005]; };
   const port = (az, el) => Math.abs(az) < 63 && el > -12 && el < 22 || snow && Math.abs(az) < 80 && el < 0;
@@ -81,7 +82,7 @@ function helmetGeo(color, accent, snow, skin) {
   for (let j = 0; j < EL.length - 1; j++) for (let i = 0; i < AZ; i++) { let az = (i + .5) / AZ * 360 - 180; const el = (EL[j] + EL[j + 1]) / 2, a = Math.abs(az); if (port(az, el)) continue; const p = j * AZ + i, q = j * AZ + (i + 1) % AZ; idx.push(p, q + AZ, q, p, p + AZ, q + AZ);
     tone.push(el < -58 ? INK : !snow && a < 24 && el > -46 && el < -22 ? INK : el > 22 && (a < 9 || a > 171) ? BONE : el > 32 && el < 54 && a > 22 && a < 42 ? INK : a > 62 && a < 150 && el > -21 - (a - 62) * .1 && el < 11 - (a - 62) * .12 ? accent : el < -30 && a > 24 ? shade(color, .8) : color); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); const n = g.attributes.normal.array, P = [], N = [], K = [], Q = [], put = (v, nn, c, m) => { P.push(...v); N.push(...nn); K.push(c.r, c.g, c.b); Q.push(...m); };
-  idx.forEach((v, f) => put(pos.slice(v * 3, v * 3 + 3), [n[v * 3], n[v * 3 + 1], n[v * 3 + 2]], lin(tone[Math.floor(f / 6)]), [.16, .12, 0, .03]));
+  idx.forEach((v, f) => put(pos.slice(v * 3, v * 3 + 3), [n[v * 3], n[v * 3 + 1], n[v * 3 + 2]], lin(tone[Math.floor(f / 6)]), SHELL));
   if (!snow) { const W = 12, pk = (i, j) => { const az = -56 + 112 * i / W, b = at(az, 30, 1.015), f = Math.cos(az * D * 1.35) ** .7 * .15 * j / 3; return [b[0] * (1 - .05 * j), b[1] + .012 * j + .02 * (1 - (az / 56) ** 2) * (j > 0), b[2] - f]; };
     for (let i = 0; i < W; i++) for (let j = 0; j < 3; j++) for (const s of [0, 1]) { const A = [pk(i, j), pk(i + 1, j), pk(i + 1, j + 1), pk(i, j + 1)].map(p => [p[0], p[1] - s * .009, p[2]]), c = lin(s ? INK : j === 2 ? accent : color); for (const k of s ? [0, 2, 1, 0, 3, 2] : [0, 1, 2, 0, 2, 3]) put(A[k], [0, s ? -1 : 1, 0], c, [.25, .05, 0, 0]); } }
   const lens = (k, a0, e0, e1, c, m) => { const W = 14, H = 5, q = (i, j) => at(mix(-a0, a0, i / W), mix(e0, e1, j / H), k); for (let i = 0; i < W; i++) for (let j = 0; j < H; j++) for (const [x, y] of [[0, 0], [1, 1], [1, 0], [0, 0], [0, 1], [1, 1]]) { const p = q(i + x, j + y), l = Math.hypot(p[0], p[1] - .02, p[2]); put(p, [p[0] / l, (p[1] - .02) / l, p[2] / l], lin(c), m); } };
@@ -100,24 +101,27 @@ const gloveGeo = accent => memo('glove' + accent, () => merge([[ball(.05, 12), I
 const shoeGeo = accent => memo('shoe' + accent, () => merge([[ball(.058, 14), BONE, 0, .05, .045, 0, 0, 0, { m: [.55, 0, 0, .5], k: 1, s: [.78, 1, 1.25] }], [ball(.058, 14), BONE, 0, .036, -.075, 0, 0, 0, { m: [.55, 0, 0, .5], k: 1, s: [.86, .66, 1.75] }], [box(.1, .012, .09), accent, 0, .058, -.04, .22, 0, 0, { m: [.5, 0, 0, .3] }], [ball(.06, 14), INK, 0, .006, -.035, 0, 0, 0, { m: [.9, 0, 0, .6], k: 1, s: [.86, .26, 2.35] }]]));
 const padGeo = accent => memo('pad' + accent, () => merge([[ball(.072, 14), INK, 0, 0, 0, 0, 0, 0, { m: [.8, 0, 0, .8], k: 1, s: [.95, 1.45, .95] }], [ball(.05, 12), accent, 0, .012, -.045, 0, 0, 0, { m: [.3, .05, 0, .05], k: 1, s: [.95, 1.3, .7] }]]));
 
-function makeRider(shirt, B, helmet, frameCol, snow) {
-  const root = new THREE.Group(), tilt = new THREE.Group(), spin = new THREE.Group(), bike = new THREE.Group(), man = new THREE.Group(), M = (g, m = kitMat) => new THREE.Mesh(g, m), i0 = Math.max(0, CASTC.findIndex(c => c[0] === shirt)), accent = CASTC[i0][1], skin = SKINS[i0];
+// look (optional): { accent, seat, fin, topper } for riders dressed from the shop
+function makeRider(shirt, B, helmet, frameCol, snow, look = {}) {
+  const root = new THREE.Group(), tilt = new THREE.Group(), spin = new THREE.Group(), bike = new THREE.Group(), man = new THREE.Group(), M = (g, m = kitMat) => new THREE.Mesh(g, m), i0 = look.seat == null ? Math.max(0, CASTC.findIndex(c => c[0] === shirt)) : look.seat, accent = look.accent == null ? CASTC[i0][1] : look.accent, skin = SKINS[i0];
   root.add(tilt); tilt.add(spin); spin.add(bike, man); spin.position.y = .95; bike.position.y = man.position.y = -.95;
   const w1 = M(wheel(B.rim)), w2 = M(wheel(B.rim)); w1.position.set(0, WR, -.64).sub(HP); w2.position.set(0, WR, .57);
   const arm = [0, 1].map(i => { const s = i ? 1 : -1, m = M(memo('crank' + s, () => merge([tube([s * .09, 0, 0], [s * .1, .165, 0], .014, 0xb9b6c2, METAL), [box(.1, .022, .1), 0x26242c, s * .15, .165, 0, 0, 0, 0, { m: [.4, .5, 0, .3] }]]))); m.position.set(0, .37, .04); return m; });
   const bg = bikeGeo(B, frameCol == null ? B.a : frameCol), front = new THREE.Group(), fm = M(bg.front); fm.position.copy(HP).negate(); front.position.copy(HP); front.add(fm, w1); bike.add(M(bg.frame), front, w2, ...arm);
-  const body = M(memo('body' + shirt + !!snow, () => torsoGeo(shirt, accent, snow))), hd = M(memo('head' + helmet + accent + !!snow, () => helmetGeo(helmet, accent, snow, skin)));
+  const body = M(memo('body' + shirt + '-' + accent + !!snow, () => torsoGeo(shirt, accent, snow))), hd = M(memo('head' + helmet + '-' + accent + '-' + skin + !!snow + (look.fin || ''), () => helmetGeo(helmet, accent, snow, skin, look.fin)));
   man.add(body, hd); const add = g => { const o = M(g); man.add(o); return o; }, dark = shade(shirt, .55), PANTS = 0x2f3040;
   const G = snow ? { t: limbGeo('bt', [.102, .11, .104, .1, .088], [[0, PANTS], [.55, shade(PANTS, .8)]]), s: limbGeo('bs', [.088, .084, .09, .084, .1], [[0, PANTS], [.9, accent]]), u: limbGeo('bu', [.068, .072, .066, .07, .058], [[0, accent], [.3, shirt]]), f: limbGeo('bf', [.06, .064, .056, .058, .05], [[0, shirt], [.84, INK]]) }
     : { t: limbGeo('t', [.1, .104, .096, .09, .078], [[0, 0x24242e], [.62, accent], [.68, 0x24242e]]), s: limbGeo('s', [.05, .062, .06, .046, .036, .037], [[0, skin], [.62, BONE], [.7, accent], [.76, BONE]], SKIN), u: limbGeo('u', [.07, .068, .058, .052, .046], [[0, accent], [.22, shirt], [.7, dark]]), f: limbGeo('f', [.047, .052, .046, .038, .035], [[0, dark], [.25, shirt], [.9, INK]]) };
   const L = [0, 1].map(() => ({ thigh: add(G.t), shin: add(G.s), foot: add(shoeGeo(accent)), pad: add(padGeo(accent)), up: add(G.u), fore: add(G.f), hand: add(gloveGeo(accent)) }));
+  let blade = null; if (look.topper) { hd.add(M(topperGeo(look.topper, helmet, accent))); if (look.topper === 3) { blade = M(bladeGeo()); blade.position.y = .242; hd.add(blade); } }
   root.traverse(o => { o.layers.enable(1); if (o.isMesh) o.castShadow = o.receiveShadow = true; });
-  return { root, tilt, spin, bike, front, man, w1, w2, arm, body, hd, L, punch: 0, lean: 0, pitch: 0, crank: Math.random() * 6, s: 0, sv: 0, fall: 0, look: 0 };
+  return { root, tilt, spin, bike, front, man, w1, w2, arm, body, hd, blade, L, punch: 0, lean: 0, pitch: 0, crank: Math.random() * 6, s: 0, sv: 0, fall: 0, look: 0 };
 }
 // Suspension and balance, the same for both sports. M.s = how far the suspension or the knees are squeezed, in metres.
 function springs(M, r, dt, crash) {
   const h = Math.min(dt, .034); if (!r.ground) { M.fall = r.vy; M.up = true; } else if (M.up) { M.up = false; if (!crash) M.sv += cl(-M.fall * .42, .5, 5); }
   if (r.ground && !crash) M.sv += (Math.random() - .5) * Math.min(1, r.v / 25) * 26 * h; for (let i = 0; i < 2; i++) { M.sv += (-210 * M.s - 17 * M.sv) * h / 2; M.s = cl(M.s + M.sv * h / 2, -.05, .26); }
+  if (M.blade) M.blade.rotation.y += h * (4 + r.v * 1.6);
   M.look += (cl(-r.steer * .5, -.5, .5) - M.look) * (1 - Math.exp(-dt * 7));
 }
 
