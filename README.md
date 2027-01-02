@@ -11,7 +11,7 @@ A 3D downhill mountain bike championship for phones and desktop browsers: eight 
 
 `game/net.js` connects up to six phones directly to each other (WebRTC, through PeerJS and its free matchmaking service). There is no game server and no relay, so two phones on strict mobile networks may not be able to connect. Raise `VERSION` in that file whenever the messages between phones change.
 
-`node tools/test_friends.js` races three browser pages in a real room. `node tools/test_friends.js host` tests the host's phone dying mid-race, and `crystal` tests the time crystal between phones.
+`node tools/test_friends.js` races three browser pages in a real room. `node tools/test_friends.js host` tests the host's phone dying mid-race, and `crystal` tests the time crystal between phones, and `battle` a Trick Battle.
 
 ## Snowboarding
 
@@ -21,3 +21,5 @@ A 3D downhill mountain bike championship for phones and desktop browsers: eight 
 
 `node tools/test_fun.js` checks time crystals, ghosts, challenge links and the daily challenge (about 15 seconds).
 If track shapes change, raise `FORMAT` in `game/challenge.js`, or old ghosts will ride through the scenery.
+
+`node tools/test_battle.js` checks Trick Battle alone (about 45 seconds). Its rules are at the top of the trick battle section in `game/game.js`.
