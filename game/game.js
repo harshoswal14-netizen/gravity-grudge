@@ -78,7 +78,7 @@ function stream(d, all) {
 function lineUp() {
   const N = Net.racing, mine = N ? Net.slot : 0; riders.forEach(r => scene.remove(r.M.root)); riders = CAST.map((c, i) => {
     const q = N && Net.roster[i], K = kit(save.sport), B = q ? K[q.bike] : i ? K[i - 1] : K[save.bike], M = (save.sport ? makeBoarder : makeRider)(c[1], B, c[3], i ? c[2] : null); scene.add(M.root); const slot = i ? i - 1 + (i > 2 ? 1 : 0) : 2, d = 4 - (slot % 2) * 1.8, x = cx(d) + (slot - 2.5) * 2.5;
-    return { id: i, B, name: i === mine ? 'You' : q ? q.name : c[0], human: q ? q.human : !i, ai: q ? !q.human && Net.host : i > 0, net: N && i !== mine && (q.human || !Net.host), tx: x, td: d, ty: y0(x, d), age: 0, sn: 0, M, x, d, y: surface(x, d), v: 0, vy: 0, yaw: 0, steer: 0, pitch: 0, ground: true, airT: 0, hp: 100, en: 45, crash: 0, crashDur: 1.8, safe: 0, punchT: 0, cool: 0, ammo: 0, trick: null, pts: 0, combo: 0, score: 0, flow: 1, cut: 0, seen: {}, lane: (Math.random() - .5) * 1.2, laneT: 0, useAlt: false, skill: C.skill * (1.035 - .018 * i), done: 0, stagger: 0 };
+    return { id: i, B, name: i === mine ? 'You' : q ? q.name : c[0], human: q ? q.human : !i, ai: q ? !q.human && Net.host : i > 0, net: N && i !== mine && (q.human || !Net.host), tx: x, td: d, ty: y0(x, d), age: 0, sn: 0, M, x, d, y: surface(x, d), v: 0, vy: 0, yaw: 0, steer: 0, pitch: 0, ground: true, airT: 0, hp: 100, en: 45, crash: 0, crashDur: 1.8, safe: 0, punchT: 0, cool: 0, ammo: 0, trick: null, pts: 0, combo: 0, score: 0, flow: 1, cut: 0, seen: {}, lane: (Math.random() - .5) * 1.2, laneT: 0, useAlt: false, skill: C.skill * (1.035 - .018 * i), done: 0, stagger: 0, slip: 0 };
   });
   me = riders[mine]; drawLine(); drawTags();
 }
@@ -119,7 +119,7 @@ function recover(r) {
   // don't put anyone back on top of a boulder
   for (let k = 0; k < 6; k++) { const o = near(r.d + 5).some(o => !o.hidden && Math.abs(o.d - r.d - 5) < 11 && Math.abs(o.x - f(r.d)) < o.r + 1.2); if (!o) break; r.d += 5; }
   const G = R.feats.find(q => q.t === 'gap' && r.d > q.a - 42 && r.d < q.g1 + 4); if (G) r.d = r.d > G.g0 - 1 ? G.g1 + 6 : G.a - 42;       // past the gap, or back far enough for a run-up
-  r.grind = null; r.x = f(r.d); r.y = surface(r.x, r.d, ground(r.x, r.d)); r.yaw = Math.atan(tan(f, r.d)); r.v = 9; r.vy = 0; r.ground = true; r.safe = 1.6; r.hp = 100; r.crash = 0; r.steer = 0; r.trick = r.next = null; r.over = false; r.load = 0;
+  r.grind = null; r.x = f(r.d); r.y = surface(r.x, r.d, ground(r.x, r.d)); r.yaw = Math.atan(tan(f, r.d)); r.v = 9; r.vy = 0; r.ground = true; r.safe = 1.6; r.hp = 100; r.crash = 0; r.steer = 0; r.slip = 0; r.trick = r.next = null; r.over = false; r.load = 0;
 }
 const near = d => { const c = Math.floor(d / CH), a = R.obs[c] || [], q = (d - c * CH) > CH - 8 ? R.obs[c + 1] : d - c * CH < 8 ? R.obs[c - 1] : null; return q ? a.concat(q) : a; };
 function hop(r, load = .2) {      // holding the button longer loads a bigger hop
@@ -181,12 +181,14 @@ function ride(r, dt) {
   const up = r === me ? boosts() : null, A = alt(r.d), offC = r.x - cx(r.d), onAlt = Math.abs(A) > 6 && Math.abs(offC - A) < Math.abs(offC);
   const tyaw = Math.atan(tan(cx, r.d + r.v * .22) + (onAlt ? tan(alt, r.d + r.v * .22) : 0));
   const st = r.stagger > 0 ? r.steer * .3 : r.steer, turn = (1.55 + (up ? up.grip * .09 + (r.B.s[2] - 3) * .09 : .2)) * (save.weather === 2 && up ? .9 : 1) * (r.ground ? 1 : .4) * (C.board ? 1.18 : 1), rider = Math.abs(r.d - me.d) < 60;
+  // sliding: the bike points where you steer at once, but its weight takes a moment to follow
+  if (r.ground) { const loose = cl((r.v - 5) / 12, 0, 1) * (r.brake ? 1.5 : C.board ? .6 : wet(r) ? .8 : .62), hold = r.brake ? 2.4 : C.board ? 6.5 : wet(r) ? 4.6 : 7; r.slip = cl((r.slip - st * turn * dt * loose) * Math.exp(-dt * hold), -.5, .5); } else r.slip *= Math.exp(-dt * 1.5);
   r.yaw += st * turn * dt; r.yaw += (tyaw - r.yaw) * (1 - Math.exp(-dt * (r.ground ? C.board ? 1.25 : 1.5 : .7) * (1 - .55 * Math.abs(st)))); r.yaw = cl(r.yaw, -1.25, 1.25);
   // speed
   const g0 = surface(r.x, r.d, r.y), td = S.td, Z = r.ground && S.zone ? S.zone.t : '', hx = Math.sin(r.yaw), hd = Math.cos(r.yaw); r.onRamp = S.ramp;
   const rail = r.ground && S.rail; if (r.ground && !rail) r.grind = null;
   if (rail) {               // locked on: slide to the end or hop off
-    r.x += (rampX(rail, r.d) - r.x) * (1 - Math.exp(-dt * 14)); r.yaw += (Math.atan(tan(cx, r.d)) - r.yaw) * (1 - Math.exp(-dt * 14)); if (r.grind !== rail) { r.grind = rail; r.combo++; r.last = 'Rail grind'; r.grindT = 0; if (r === me) stats.rails++; } r.pts += dt * 90;
+    r.x += (rampX(rail, r.d) - r.x) * (1 - Math.exp(-dt * 14)); r.yaw += (Math.atan(tan(cx, r.d)) - r.yaw) * (1 - Math.exp(-dt * 14)); r.slip = 0; if (r.grind !== rail) { r.grind = rail; r.combo++; r.last = 'Rail grind'; r.grindT = 0; if (r === me) stats.rails++; } r.pts += dt * 90;
     if (rider && Math.random() < .5) chip(r.x, r.y, r.d, 1, 0xffc040, 3); if (r === me && (r.grindT -= dt) <= 0) { r.grindT = .11; Snd.play('grind'); }
   } else if (C.board && r.ground && rider && Math.abs(r.steer) > .45 && r.v > 9 && Math.random() < .8) puff(r.x - Math.sign(r.steer) * .3, r.y, r.d - .3, 2, 0xf2f6ff, 2.6, .5, .5, .3);
   let rough = sm(0, 3, td); if (Z === 'garden') rough = Math.max(rough, .22); if (Z && r === me && Z !== 'gap') shake = Math.max(shake, { garden: .2, stairs: .16 }[Z] || 0);
@@ -194,11 +196,12 @@ function ride(r, dt) {
   r.boost = r.wantBoost && r.ground && r.en > 0 && !r.done; if (r.boost) r.en = Math.max(0, r.en - 24 * dt);
   if (r.ground) {
     const slope = ground(r.x + hx * 1.5, r.d + hd * 1.5) - ground(r.x - hx * 1.5, r.d - hd * 1.5), top = (C.board ? 1 : 0) + (up ? 25.5 + up.speed * .85 + (r.B.s[0] - 3) * .5 : 26.5 * r.pace) + (r.boost ? 11 : 0), P = (up ? 7 + up.accel * 1.1 + (r.B.s[1] - 3) * .7 : 8) + (r.boost ? 9 : 0);
-    let a = P * (C.board ? .8 : 1) * Math.max(0, 1 - r.v / top) - slope / 3 * (C.board ? 8.6 : 7.5) - .0026 * r.v * r.v - rough * r.v * (.3 - (up ? up.grip * .03 : 0)) * (C.board ? .6 : 1);
+    let a = P * (C.board ? .8 : 1) * Math.max(0, 1 - r.v / top) - slope / 3 * (C.board ? 8.6 : 7.5) - .0026 * r.v * r.v - Math.abs(Math.sin(r.slip)) * r.v * .55 - rough * r.v * (.3 - (up ? up.grip * .03 : 0)) * (C.board ? .6 : 1);
     if (r.brake || r.done) a = -(r.done ? 9 : 15) + (r.v < 6 ? 6 : 0); r.v = Math.max(r.done || r.brake ? 0 : 4, r.v + a * dt);
     if (Math.random() < r.v * dt * (rough ? 1.4 : .5) && Math.abs(r.d - me.d) < 60) { const w = wet(r), bx = r.x - hx * .6, bd = r.d - hd * .6; puff(bx, r.y, bd, 1, w ? 0xa9bcc8 : rough > .5 ? C.b : C.dirt, w ? 2 : 1.2, w ? .3 : .75, w ? .42 : .3, w ? .7 : .06); if (Math.random() < .16) chip(bx, r.y, bd, 1, rough > .5 ? C.b : C.rock, 2.2); }
   }
-  r.x += hx * r.v * dt; r.d += hd * r.v * dt; if (r.d > C.len + 105) r.v = 0;
+  if (r.ground && rider && Math.abs(r.slip) > .1 && r.v > 9) { const k = Math.abs(r.slip) * 3, o = Math.sign(r.slip) * .4; if (Math.random() < k) puff(r.x + o, r.y, r.d - .7, 2, C.soft === 'snow' ? 0xf2f6ff : wet(r) ? 0x9fb0ba : C.dirt, 2.4, .75, .4, .2); if (Math.random() < k * .5) chip(r.x + o, r.y, r.d - .7, 1, C.soft === 'snow' ? 0xffffff : C.dirt, 4); }
+  r.x += Math.sin(r.yaw + r.slip) * r.v * dt; r.d += Math.cos(r.yaw + r.slip) * r.v * dt; if (r.d > C.len + 105) r.v = 0;
   // height
   const g = surface(r.x, r.d, r.y), over = S.over, cliff = S.cliff; r.vy -= GRAV * dt; const ny = r.y + r.vy * dt;
   if (r.ground) {
@@ -206,7 +209,10 @@ function ride(r, dt) {
     else { r.vy = held ? 3 : cl((g - r.y) / dt, -r.v * 1.2, r.v * .62); r.y = g; r.pitch = Math.atan2(g - g0, Math.max(.05, r.v * dt)); if (r.v < 1) r.pitch = 0; }
   } else {
     r.airT += dt; r.y = ny; r.pitch = cl(r.vy / 30, -.5, .35); if (r.trick && (r.trick.t += dt) >= r.trick.dur) bank(r);
-    if (ny <= g) { r.y = g; land(r); r.vy = cl(r.vy, -r.v * .5, 0); }
+    if (ny <= g) {
+      // matching the slope keeps your speed; slamming into flat ground costs some
+      const rise = (surface(r.x + hx * .8, r.d + hd * .8, g + .5) - surface(r.x - hx * .8, r.d - hd * .8, g + .5)) / 1.6 * r.v, slam = rise - r.vy; if (r.airT > .5) { if (slam > 15) { r.v *= 1 - cl((slam - 15) * .014, 0, .2); if (r === me) shake = Math.max(shake, .6); } else if (slam < 7 && r.airT > .8) r.v += 1.2; } if (window.__slam) window.__slam.push([r.airT, slam]);
+      r.y = g; land(r); r.vy = cl(r.vy, -r.v * .5, 0); }
   }
   if (r.crash > 0) return;
   const G = inChasm(r.d); if (G && r.d > G.g0 + .4 && r.d < G.g1 - .2 && r.y < mix(G.y0, G.y1, (r.d - G.g0) / (G.g1 - G.g0)) - 1.7) { r.safe = 0; r.v = 3; wipe(r, C.lava ? 'Into the lava!' : 'Short of the gap!'); if (C.lava) puff(r.x, r.y + .5, r.d, 14, 0xff6a20, 3, 1.1, .8, -.1); return; }

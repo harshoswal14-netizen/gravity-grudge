@@ -51,28 +51,28 @@ function deck(B, colour) {
   });
 }
 function makeBoarder(shirt, B, helmet, frameCol) {
-  const M = makeRider(shirt, BIKES[0], helmet, null), PANTS = 0x2f3040, m = new THREE.Mesh(deck(B, frameCol == null ? B.a : frameCol), kitMat); m.castShadow = m.receiveShadow = true; m.layers.enable(1);
+  const M = makeRider(shirt, BIKES[0], helmet, null, true), m = new THREE.Mesh(deck(B, frameCol == null ? B.a : frameCol), kitMat); m.castShadow = m.receiveShadow = true; m.layers.enable(1);
   M.bike.remove(...M.bike.children.slice()); M.bike.add(m); M.board = true;
   const boot = memo('boot', () => merge([[ball(.075, 12), 0x3a3844, 0, .06, -.04, 0, 0, 0, { m: [.7, 0, 0, .6], k: 1, s: [.8, .85, 1.8] }], [cyl(.06, .07, .16, 12), 0x3a3844, 0, .14, .02, 0, 0, 0, { m: [.7, 0, 0, .6], k: 1 }]]));
-  for (const l of M.L) { l.thigh.geometry = limbGeo('bt', PANTS, .105, .085, CLOTH); l.shin.geometry = limbGeo('bs', PANTS, .085, .075, CLOTH); l.fore.geometry = limbGeo('bf', shirt, .055, .046, CLOTH); l.foot.geometry = boot; l.pad.visible = false; }
+  for (const l of M.L) { l.foot.geometry = boot; l.pad.visible = false; }
   return M;
 }
 
 // The rider stands side-on, chest towards +x (toe side). Limb 0 is the front foot and hand, limb 1 the back.
 const bq = new THREE.Quaternion(), SIDEWAYS = new THREE.Quaternion().setFromAxisAngle(UP, -1.35), bPos = V(), bk = V();
 function poseBoarder(M, r, dt, t) {
-  const air = !r.ground, k = 1 - Math.exp(-dt * 12), crash = r.crash > 0, tr = !crash && r.trick, T = tr ? tr.T : 0, sd = tr ? tr.side : 1, q = tr ? cl(tr.t / tr.dur, 0, 1) : 0, turn = q * q * (3 - 2 * q) * 6.2832, e = T ? Math.pow(Math.sin(Math.PI * q), .6) : 0;
+  springs(M, r, dt, r.crash > 0); const air = !r.ground, k = 1 - Math.exp(-dt * 12), crash = r.crash > 0, tr = !crash && r.trick, T = tr ? tr.T : 0, sd = tr ? tr.side : 1, q = tr ? cl(tr.t / tr.dur, 0, 1) : 0, turn = q * q * (3 - 2 * q) * 6.2832, e = T ? Math.pow(Math.sin(Math.PI * q), .6) : 0;
   M.lean += (cl(-r.steer * .85 * cl(r.v / 14, .2, 1), -.8, .8) * (air ? .4 : 1) - M.lean) * k; M.pitch += (r.pitch - M.pitch) * (1 - Math.exp(-dt * (air ? 5 : 16)));
   M.slide = (M.slide || 0) + ((r.grind && !crash ? 1.45 : r.brake && !air ? 1.1 : 0) - (M.slide || 0)) * k; M.air = (M.air || 0) + ((air ? 1 : 0) - (M.air || 0)) * k;
   M.root.position.set(r.x, r.y, -r.d); M.root.rotation.y = -r.yaw; M.tilt.rotation.set(M.pitch, 0, M.lean); M.spin.rotation.set((T.flip || 0) * turn, -(T.spin || 0) * sd * turn, (T.lay || 0) * sd * e); M.spin.position.y = .95;
   const nr = Math.abs(r.d - (poseRider.d || 0)) < 24; if (M.nr !== nr) { M.nr = nr; M.root.traverse(o => { if (o.isMesh) { o.castShadow = nr; if (nr) o.layers.enable(1); else o.layers.disable(1); } }); }
   // board under the feet
-  const load = r.load ? Math.min(1, r.load / .35) * .2 : 0, bob = r.ground ? Math.sin(t * 17 + r.id) * .012 * r.v / 20 : 0, grab = T.grab ? e : 0, up = M.air * .1 + e * .1 + grab * .16;
+  const load = (r.load ? Math.min(1, r.load / .35) * .2 : 0) + M.s * .9, bob = r.ground ? Math.sin(t * 17 + r.id) * .012 * r.v / 20 : 0, grab = T.grab ? e : 0, up = M.air * .1 + e * .1 + grab * .16;
   bq.setFromEuler(eu2.set((T.pit || 0) * e, -M.slide - (T.yaw || 0) * sd * e, (T.roll || 0) * -e, 'YXZ')); bPos.set((T.roll || 0) * -.22 * e, up, 0); M.bike.quaternion.copy(bq); M.bike.position.copy(bPos); M.bike.position.y -= .95;
   const onBoard = p => p.applyQuaternion(bq).add(bPos);
   const low = load + M.air * .08 + grab * .2 + (r.boost ? .14 : 0) + (M.slide > .5 ? .08 : 0), reach = T.grab ? (T.grab[0] === NOSE ? -.2 : T.grab[1] === TAIL ? .2 : 0) * e : 0;
   hip.set(-.12 - load * .3, .86 + bob - low * .75, .03 + reach * .3); chest.set(.05 + low * .3, 1.24 + bob - low, -.06 + reach);
-  M.body.position.lerpVectors(hip, chest, .62); v1.subVectors(chest, hip).normalize(); M.body.quaternion.setFromUnitVectors(UP, v1).multiply(SIDEWAYS); M.hd.position.set(chest.x + .02, chest.y + .29, chest.z - .05); M.hd.rotation.set(-.05, -.25 + (r.look || 0), 0);
+  M.body.position.lerpVectors(hip, chest, .62); v1.subVectors(chest, hip).normalize(); M.body.quaternion.setFromUnitVectors(UP, v1).multiply(SIDEWAYS); M.hd.position.set(chest.x + .02, chest.y + .29, chest.z - .05); M.hd.rotation.set(-.05, -.25 + M.look, -M.lean * .5);
   for (let i = 0; i < 2; i++) {
     const s = i ? 1 : -1, l = M.L[i];
     pa.set(hip.x, hip.y - .06, hip.z + s * .1); onBoard(pb.set(0, .075, s * .27)); bk.set(1, .15, s * .55); joint(pa, pb, .43, .43, bk); place(l.thigh, pa, pj); v3.set(0, .1, 0).applyQuaternion(bq); place(l.shin, pj, v3.add(pb)); l.foot.position.copy(pb); l.foot.quaternion.copy(bq).multiply(SIDEWAYS);
